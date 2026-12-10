@@ -1,0 +1,15 @@
+{
+  "appId": "com.sjs500.meet",
+  "appName": "SJS 500 MEET",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "*.firebaseapp.com",
+      "*.google.com",
+      "accounts.google.com",
+      "script.google.com"
+    ]
+  }
+}

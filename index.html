@@ -1,0 +1,2498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SJS 500 MEET — Professional Video Conferencing</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    h1, h2, h3, .brand-font { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .hidden-view { display: none !important; }
+    .pro-shadow { box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04); }
+    .hero-grad { background: linear-gradient(135deg, #090d16 0%, #111c36 52%, #1d4ed8 100%); }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+    @keyframes floatEmoji {
+      0% { transform: translateY(0) scale(0.7); opacity: 0; }
+      15% { opacity: 1; transform: translateY(-24px) scale(1.2); }
+      100% { transform: translateY(-280px) scale(0.95); opacity: 0; }
+    }
+    .emoji-float {
+      position: fixed;
+      bottom: 88px;
+      font-size: 2rem;
+      pointer-events: none;
+      z-index: 150;
+      animation: floatEmoji 2.4s ease-out forwards;
+    }
+    #global-nav {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 256px;
+      z-index: 170;
+      transform: translateX(-100%);
+      transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    body.nav-open #global-nav {
+      transform: translateX(0);
+    }
+    #nav-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      backdrop-filter: blur(2px);
+      z-index: 165;
+      display: none;
+    }
+    body.nav-open #nav-backdrop {
+      display: block;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- GLOBAL TOAST -->
+  <div id="toast" class="fixed bottom-5 right-5 z-[200] hidden transition-all duration-300 max-w-xs">
+    <div class="bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 text-xs font-semibold border border-blue-500/40">
+      <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse shrink-0"></span>
+      <span id="toast-msg">Notification</span>
+    </div>
+  </div>
+
+  <!-- IN-PAGE CONFIRM MODAL -->
+  <div id="modal-confirm" class="hidden-view fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[190] flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200">
+      <h3 id="confirm-title" class="text-base font-extrabold text-slate-900">Confirm Action</h3>
+      <p id="confirm-msg" class="text-xs text-slate-600 leading-relaxed"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="confirm-cancel-btn" onclick="closeConfirmModal()" class="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Cancel</button>
+        <button id="confirm-ok-btn" class="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING EMOJI LAYER -->
+  <div id="emoji-stage-layer" class="pointer-events-none fixed inset-0 z-[150] overflow-hidden"></div>
+
+  <!-- COLLAPSIBLE 3-LINE SIDEBAR NAVIGATION -->
+  <div id="nav-backdrop" onclick="toggleGlobalNav(false)"></div>
+  <aside id="global-nav" class="bg-white border-r border-slate-200 shadow-2xl flex flex-col justify-between p-4">
+    <div class="space-y-4">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div class="flex items-center gap-2.5">
+          <button id="nav-toggle" onclick="toggleGlobalNav()" class="p-2 -ml-1 rounded-xl hover:bg-slate-100 text-slate-700 transition" title="Toggle Menu" aria-label="Toggle Menu">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white font-extrabold text-xs">S5</div>
+          <span class="brand-font font-extrabold text-base text-slate-900">SJS 500 <span class="text-blue-600">MEET</span></span>
+        </div>
+        <button onclick="toggleGlobalNav(false)" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-500" aria-label="Close Menu">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <nav class="space-y-1 text-xs font-bold text-slate-700">
+        <button onclick="navGo('active')" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-blue-50 hover:text-blue-700 text-left transition">
+          <i data-lucide="video" class="w-4 h-4 text-blue-600"></i> Live &amp; Scheduled Meetings
+        </button>
+        <button onclick="navGo('recordings')" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-blue-50 hover:text-blue-700 text-left transition">
+          <i data-lucide="film" class="w-4 h-4 text-rose-600"></i> Recorded Meetings
+        </button>
+        <button onclick="toggleGlobalNav(false); openMeetingSetup();" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-blue-50 hover:text-blue-700 text-left transition">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-emerald-600"></i> New Instant Meeting
+        </button>
+        <button onclick="toggleGlobalNav(false); openModal('modal-schedule-meeting');" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-blue-50 hover:text-blue-700 text-left transition">
+          <i data-lucide="calendar-plus" class="w-4 h-4 text-indigo-600"></i> Schedule Meeting
+        </button>
+        <button onclick="toggleGlobalNav(false); openModal('modal-notifications');" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-blue-50 hover:text-blue-700 text-left transition">
+          <i data-lucide="bell" class="w-4 h-4 text-slate-600"></i> Notifications
+        </button>
+        <button id="nav-admin-link" onclick="toggleGlobalNav(false); openAdminConsole();" class="hidden-view w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-left transition">
+          <i data-lucide="shield" class="w-4 h-4 text-amber-600"></i> Admin Console
+        </button>
+      </nav>
+    </div>
+    <div class="pt-3 border-t border-slate-100">
+      <button onclick="toggleGlobalNav(false); logoutUser();" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-rose-50 text-rose-600 text-xs font-bold text-left transition">
+        <i data-lucide="log-out" class="w-4 h-4"></i> Sign Out
+      </button>
+    </div>
+  </aside>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: LANDING & DUAL ENTRY (AUTH + MEETING LINK/CODE)               -->
+  <!-- ===================================================================== -->
+  <div id="view-landing" class="min-h-screen flex flex-col bg-slate-50">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white font-extrabold text-sm shadow-md">S5</div>
+          <div>
+            <span class="brand-font font-extrabold text-lg tracking-tight text-slate-900">SJS 500 <span class="text-blue-600">MEET</span></span>
+            <span class="hidden sm:inline-block ml-2 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">Web • Android • iOS</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="switchAuthTab('join')" class="text-xs font-bold text-slate-700 hover:text-blue-600 px-3 py-2 rounded-full">Join Meeting</button>
+          <button onclick="switchAuthTab('account')" class="px-4 py-2 rounded-full bg-slate-900 hover:bg-blue-700 text-white text-xs font-bold transition">
+            Sign In / Sign Up
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-8 sm:py-14 grid lg:grid-cols-12 gap-10 items-center">
+      <div class="lg:col-span-6 space-y-5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">
+          <span class="w-2 h-2 rounded-full bg-blue-600 animate-pulse"></span> Unified Web &amp; Mobile App Conferencing
+        </div>
+        <h1 class="text-3xl sm:text-5xl font-extrabold text-slate-900 leading-tight tracking-tight">
+          Enterprise Video Meetings. <span class="text-blue-600">Everywhere.</span>
+        </h1>
+        <p class="text-slate-600 text-sm sm:text-base leading-relaxed">
+          HD video, virtual backgrounds, cloud &amp; device recording, screen sharing with mobile whiteboard &amp; slide presentation, waiting rooms, unlimited co-hosts, and real-time sync across Web, Android, and iOS.
+        </p>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2 text-xs">
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200 pro-shadow">
+            <div class="font-extrabold text-slate-900 flex items-center gap-1.5"><i data-lucide="shield-check" class="w-4 h-4 text-blue-600"></i> Role Control</div>
+            <div class="text-slate-500 mt-1">Admin, 2 Hosts max, &infin; Co-Hosts</div>
+          </div>
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200 pro-shadow">
+            <div class="font-extrabold text-slate-900 flex items-center gap-1.5"><i data-lucide="disc" class="w-4 h-4 text-rose-600"></i> Cloud Recording</div>
+            <div class="text-slate-500 mt-1">Stored in Web &amp; App</div>
+          </div>
+          <div class="bg-white p-3.5 rounded-2xl border border-slate-200 pro-shadow col-span-2 sm:col-span-1">
+            <div class="font-extrabold text-slate-900 flex items-center gap-1.5"><i data-lucide="sparkles" class="w-4 h-4 text-indigo-600"></i> Virtual BG</div>
+            <div class="text-slate-500 mt-1">Blur &amp; studio backdrops</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TWO-SECTION ENTRY CARD -->
+      <div class="lg:col-span-6">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-200">
+          <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-full mb-6">
+            <button id="tab-account" onclick="switchAuthTab('account')" class="py-2.5 rounded-full text-xs font-bold bg-slate-900 text-white shadow transition">
+              1. Sign In / Sign Up
+            </button>
+            <button id="tab-join" onclick="switchAuthTab('join')" class="py-2.5 rounded-full text-xs font-bold text-slate-600 hover:text-slate-900 transition">
+              2. Meeting Link / Code
+            </button>
+          </div>
+
+          <!-- SECTION 1: EMAIL/PASSWORD OR GOOGLE SIGN IN -->
+          <div id="panel-account" class="space-y-3.5">
+            <div class="text-center">
+              <h2 class="text-lg font-extrabold text-slate-900" id="auth-heading">Sign in to SJS 500 MEET</h2>
+              <p class="text-xs text-slate-500">Use Google Sign-In or your Email &amp; Password</p>
+            </div>
+
+            <button type="button" onclick="loginWithGoogle()" class="w-full py-3 px-4 rounded-full border border-slate-300 hover:bg-slate-50 font-bold text-xs sm:text-sm text-slate-800 flex items-center justify-center gap-2.5 transition">
+              <svg class="w-4 h-4" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+              </svg>
+              <span>Continue with Google</span>
+            </button>
+
+            <div class="relative flex py-1 items-center">
+              <div class="flex-grow border-t border-slate-200"></div>
+              <span class="flex-shrink mx-3 text-[11px] text-slate-400 font-semibold uppercase">Or Email &amp; Password</span>
+              <div class="flex-grow border-t border-slate-200"></div>
+            </div>
+
+            <div id="signup-name-wrap" class="hidden-view">
+              <input id="auth-fullname" type="text" autocomplete="name" placeholder="Full Name" class="w-full py-2.5 px-4 rounded-xl border border-slate-300 text-sm">
+            </div>
+            <input id="auth-email" type="email" autocomplete="email" placeholder="Email address" class="w-full py-2.5 px-4 rounded-xl border border-slate-300 text-sm">
+            <input id="auth-pass" type="password" autocomplete="current-password" placeholder="Password (min 6 characters)" class="w-full py-2.5 px-4 rounded-xl border border-slate-300 text-sm">
+
+            <div class="flex justify-end">
+              <button type="button" onclick="handleForgotPassword()" class="text-[11px] font-bold text-blue-600 hover:underline">
+                Forgot password?
+              </button>
+            </div>
+
+            <div id="auth-error-box" class="hidden-view p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold leading-relaxed"></div>
+
+            <button type="button" id="auth-submit-btn" onclick="handleEmailAuth()" class="w-full py-3 rounded-full bg-slate-900 hover:bg-blue-700 text-white font-bold text-sm transition">
+              Sign in
+            </button>
+            <p class="text-xs text-center text-slate-500">
+              <span id="auth-toggle-text">New to SJS 500 MEET?</span>
+              <button type="button" onclick="toggleSignupMode()" id="auth-toggle-link" class="text-blue-600 font-bold hover:underline ml-1">Sign up</button>
+            </p>
+          </div>
+
+          <!-- SECTION 2: MEETING LINK OR CODE -->
+          <div id="panel-join" class="hidden-view space-y-4">
+            <div class="text-center">
+              <h2 class="text-lg font-extrabold text-slate-900">Join with Meeting Link or Code</h2>
+              <p class="text-xs text-slate-500">Paste a full meeting link or enter the 6-digit Meeting ID</p>
+            </div>
+            <input id="guest-meet-input" type="text" placeholder="e.g. 904281 or https://...?meet=904281"
+              class="w-full text-center text-base font-bold py-3 px-4 rounded-2xl border-2 border-slate-200 focus:border-blue-600 focus:outline-none bg-slate-50">
+            <input id="guest-meet-name" type="text" maxlength="28" placeholder="Your display name"
+              class="w-full py-3 px-4 rounded-2xl border-2 border-slate-200 focus:border-blue-600 focus:outline-none text-sm font-semibold">
+            <button onclick="joinMeetingFromLanding()" class="w-full py-3.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-lg shadow-blue-600/25 transition">
+              Continue to Green Room &rarr;
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: MAIN MEETINGS DASHBOARD (WEB & APP UNIFIED)                   -->
+  <!-- ===================================================================== -->
+  <div id="view-dashboard" class="hidden-view min-h-screen flex flex-col bg-slate-50">
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 flex items-center justify-center text-white font-extrabold text-xs">S5</div>
+          <span class="brand-font font-extrabold text-base sm:text-lg text-slate-900">SJS 500 <span class="text-blue-600">MEET</span></span>
+          <span id="dash-role-pill" class="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-extrabold uppercase">MEMBER</span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btn-open-admin" onclick="openAdminConsole()" class="hidden-view px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+            <i data-lucide="shield" class="w-3.5 h-3.5"></i> <span>Admin Console</span>
+          </button>
+          <button onclick="openModal('modal-notifications')" class="relative p-2 rounded-full hover:bg-slate-100 text-slate-700" title="Notifications">
+            <i data-lucide="bell" class="w-4 h-4"></i>
+            <span id="dash-notif-dot" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500"></span>
+          </button>
+          <button onclick="logoutUser()" class="px-3.5 py-1.5 rounded-full border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700">Logout</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <div class="hero-grad rounded-3xl p-6 sm:p-8 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-xl">
+        <div class="space-y-1.5">
+          <div class="text-xs font-bold text-sky-300 uppercase tracking-wider">Welcome, <span id="dash-user-name">User</span></div>
+          <h1 class="text-2xl sm:text-3xl font-extrabold">Start or Join a Meeting</h1>
+          <p class="text-blue-100 text-xs sm:text-sm">Changes sync instantly across Website, Android, and iOS.</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="openMeetingSetup()" class="px-5 py-3 rounded-full bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-lg">
+            <i data-lucide="video" class="w-4 h-4"></i> New Instant Meeting
+          </button>
+          <button onclick="openModal('modal-schedule-meeting')" class="px-5 py-3 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold text-xs sm:text-sm flex items-center gap-2 border border-white/20">
+            <i data-lucide="calendar-plus" class="w-4 h-4"></i> Schedule
+          </button>
+          <div class="flex bg-white/10 p-1 rounded-full border border-white/20">
+            <input id="dash-join-input" type="text" placeholder="Code or Link" class="bg-transparent text-white placeholder-blue-200 px-3 py-1.5 text-xs font-bold focus:outline-none w-32 sm:w-40">
+            <button onclick="joinMeetingFromDashboard()" class="px-4 py-1.5 rounded-full bg-white text-slate-900 font-extrabold text-xs">Join</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+        <button onclick="switchDashTab('active')" id="dtab-active" class="px-4 py-2 rounded-full text-xs font-bold bg-slate-900 text-white">Live &amp; Scheduled Meetings</button>
+        <button onclick="switchDashTab('recordings')" id="dtab-recordings" class="px-4 py-2 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200">Recorded Meetings (Web &amp; App)</button>
+      </div>
+
+      <div id="dpanel-active" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      <div id="dpanel-recordings" class="hidden-view grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 3: PRE-JOIN GREEN ROOM (CAMERA, MIC, VIRTUAL BG PREVIEW)         -->
+  <!-- ===================================================================== -->
+  <div id="view-prejoin" class="hidden-view min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4">
+    <div class="max-w-4xl w-full grid md:grid-cols-12 gap-6 items-center bg-slate-900 rounded-3xl p-6 sm:p-8 border border-white/10 shadow-2xl">
+      <div class="md:col-span-7 space-y-4">
+        <div class="relative aspect-video bg-slate-800 rounded-2xl overflow-hidden border border-white/10 flex items-center justify-center">
+          <video id="prejoin-video" autoplay playsinline muted class="w-full h-full object-cover hidden-view"></video>
+          <canvas id="prejoin-vbg-canvas" class="w-full h-full object-cover hidden-view"></canvas>
+          <div id="prejoin-avatar" class="w-20 h-20 rounded-full bg-blue-600 text-white font-black text-3xl flex items-center justify-center">U</div>
+          <div class="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2.5">
+            <button onclick="togglePrejoinMic()" id="pj-mic-btn" class="w-11 h-11 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-lg"><i data-lucide="mic-off" class="w-5 h-5"></i></button>
+            <button onclick="togglePrejoinCam()" id="pj-cam-btn" class="w-11 h-11 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-lg"><i data-lucide="video-off" class="w-5 h-5"></i></button>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Virtual Background</div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="setVirtualBg('none')" class="vbg-btn px-3 py-1.5 rounded-full bg-blue-600 text-white text-xs font-bold" data-vbg="none">None</button>
+            <button onclick="setVirtualBg('blur')" class="vbg-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-200 text-xs font-bold" data-vbg="blur">Soft Blur</button>
+            <button onclick="setVirtualBg('office')" class="vbg-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-200 text-xs font-bold" data-vbg="office">Modern Office</button>
+            <button onclick="setVirtualBg('studio')" class="vbg-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-200 text-xs font-bold" data-vbg="studio">Dark Studio</button>
+            <button onclick="setVirtualBg('aurora')" class="vbg-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-200 text-xs font-bold" data-vbg="aurora">Aurora</button>
+            <label class="px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold cursor-pointer">
+              + Custom Image
+              <input type="file" accept="image/*" class="hidden" onchange="uploadCustomVbg(event)">
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="md:col-span-5 space-y-5">
+        <div>
+          <span class="px-2.5 py-1 rounded-full bg-blue-500/20 text-blue-300 text-[10px] font-extrabold uppercase">Ready to join?</span>
+          <h2 id="prejoin-title" class="text-2xl font-extrabold mt-2">Meeting Room</h2>
+          <p class="text-xs text-slate-400 mt-1">Meeting ID: <strong id="prejoin-id" class="text-white">000000</strong></p>
+        </div>
+
+        <div id="prejoin-admin-badge" class="hidden-view p-3 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-semibold">
+          Admin Privilege: You enter directly without waiting room approval and can claim Host power.
+        </div>
+
+        <div class="space-y-2.5">
+          <button onclick="confirmEnterMeetingFromPrejoin()" class="w-full py-3.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-sm shadow-lg">
+            Join Meeting Now &rarr;
+          </button>
+          <button onclick="cancelPrejoin()" class="w-full py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-slate-200 font-bold text-xs">
+            &larr; Back to Dashboard
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 4: SJS 500 MEET LIVE CONFERENCE ROOM                             -->
+  <!-- ===================================================================== -->
+  <div id="view-meeting-room" class="hidden-view h-screen flex flex-col bg-[#13151a] text-white overflow-hidden">
+    <header class="h-14 bg-[#1a1d24] border-b border-white/10 px-3 sm:px-5 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center font-extrabold text-xs shrink-0">S5</div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="room-meet-title" class="font-bold text-xs sm:text-sm truncate max-w-[140px] sm:max-w-xs">Meeting</span>
+            <span id="room-rec-badge" class="hidden-view px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black animate-pulse">● REC</span>
+            <span id="room-lock-badge" class="hidden-view px-2 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold">🔒 Locked</span>
+          </div>
+          <div class="text-[10px] text-slate-400 flex items-center gap-2">
+            <span>ID: <strong id="room-meet-id" class="text-sky-300">000000</strong></span>
+            <span>•</span>
+            <span id="room-role-badge" class="text-amber-300 font-bold">PARTICIPANT</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openInviteModal()" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1">
+          <i data-lucide="share-2" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">Invite</span>
+        </button>
+        <button onclick="toggleLayoutMode()" id="btn-layout-mode" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold hidden sm:flex items-center gap-1">
+          <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> <span>Gallery</span>
+        </button>
+        <button id="room-reclaim-host-btn" onclick="reclaimCreatorHost()" class="hidden-view px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold">
+          Reclaim Host
+        </button>
+        <button id="room-admin-end-btn" onclick="endMeetingForAll()" class="hidden-view px-3 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold">
+          End All (Admin)
+        </button>
+      </div>
+    </header>
+
+    <div id="room-rec-consent-bar" class="hidden-view bg-rose-950/90 border-b border-rose-700/60 px-4 py-1.5 text-center text-[11px] font-semibold text-rose-100">
+      ● Recording in progress (started by <span id="room-rec-starter">someone</span>). Only Admin, Host, Co-Host, or the starter can stop it.
+    </div>
+
+    <div class="flex-1 flex overflow-hidden relative">
+      <div class="flex-1 p-3 sm:p-4 flex flex-col gap-3 overflow-y-auto">
+        <div id="room-screen-spotlight" class="hidden-view flex-1 min-h-[260px] bg-black rounded-2xl border border-white/15 relative overflow-hidden flex flex-col items-center justify-center">
+          <video id="room-screen-video" autoplay playsinline muted class="w-full h-full object-contain"></video>
+          <canvas id="room-mobile-board-canvas" width="1280" height="720" class="hidden-view w-full h-full object-contain bg-white"></canvas>
+          <div class="absolute top-3 left-3 px-3 py-1 rounded-full bg-black/75 text-[11px] font-bold text-sky-300 flex items-center gap-2">
+            <span id="room-presenter-label">Presenting Screen</span>
+          </div>
+          <div id="mobile-board-toolbar" class="hidden-view absolute bottom-3 left-1/2 -translate-x-1/2 bg-slate-900/90 backdrop-blur px-3 py-1.5 rounded-full border border-white/15 flex items-center gap-2 text-xs">
+            <button onclick="setBoardColor('#1d4ed8')" class="w-5 h-5 rounded-full bg-blue-600 border border-white"></button>
+            <button onclick="setBoardColor('#dc2626')" class="w-5 h-5 rounded-full bg-red-600 border border-white"></button>
+            <button onclick="setBoardColor('#16a34a')" class="w-5 h-5 rounded-full bg-green-600 border border-white"></button>
+            <button onclick="setBoardColor('#0f172a')" class="w-5 h-5 rounded-full bg-slate-900 border border-white"></button>
+            <button onclick="clearMobileBoard()" class="px-2.5 py-1 rounded-full bg-white/15 text-white font-bold text-[10px]">Clear</button>
+            <label class="px-2.5 py-1 rounded-full bg-blue-600 text-white font-bold text-[10px] cursor-pointer">
+              Present Image
+              <input type="file" accept="image/*" class="hidden" onchange="drawImageOnMobileBoard(event)">
+            </label>
+          </div>
+        </div>
+
+        <div id="room-video-grid" class="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div class="bg-[#232730] rounded-2xl border border-white/10 relative overflow-hidden flex items-center justify-center min-h-[180px]">
+            <video id="room-local-video" autoplay playsinline muted class="w-full h-full object-cover hidden-view"></video>
+            <canvas id="room-local-vbg-canvas" class="w-full h-full object-cover hidden-view"></canvas>
+            <div id="room-local-avatar-fallback" class="w-16 h-16 rounded-full bg-blue-600 text-white font-black text-2xl flex items-center justify-center">Y</div>
+            <div class="absolute bottom-2.5 left-3 px-2.5 py-1 rounded-lg bg-black/65 text-[11px] font-bold flex items-center gap-1.5">
+              <span id="room-local-name">You</span>
+              <span id="room-local-hand" class="hidden-view">✋</span>
+            </div>
+            <div id="room-local-mic-pill" class="absolute bottom-2.5 right-3 text-[11px] font-bold text-rose-400">🔇 Muted</div>
+          </div>
+          <div id="room-remote-tiles" class="contents"></div>
+        </div>
+      </div>
+
+      <div id="room-side-drawer" class="hidden-view w-80 sm:w-96 bg-white text-slate-900 border-l border-slate-200 flex flex-col shrink-0 z-30">
+        <div class="p-3 border-b border-slate-200 flex items-center justify-between gap-1">
+          <div class="flex gap-1 flex-wrap">
+            <button onclick="switchRoomDrawerTab('participants')" id="rtab-participants" class="px-2.5 py-1 rounded-full bg-blue-600 text-white text-[11px] font-bold">People</button>
+            <button onclick="switchRoomDrawerTab('chat')" id="rtab-chat" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">Chat</button>
+            <button onclick="switchRoomDrawerTab('polls')" id="rtab-polls" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">Polls</button>
+            <button onclick="switchRoomDrawerTab('effects')" id="rtab-effects" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">Effects</button>
+          </div>
+          <button onclick="toggleRoomDrawer(false)" class="text-slate-400 hover:text-slate-700 px-1.5">✕</button>
+        </div>
+
+        <div id="rpanel-participants" class="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+          <div id="room-host-controls" class="hidden-view p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="font-extrabold text-slate-700 text-[11px] uppercase">Host &amp; Admin Controls</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="hostMuteAllParticipants()" class="px-2.5 py-1.5 rounded-full bg-slate-800 text-white text-[10px] font-bold">Mute All</button>
+              <button onclick="toggleMeetingLock()" id="btn-lock-meet" class="px-2.5 py-1.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">Lock Room</button>
+              <button onclick="toggleWaitingRoomSetting()" id="btn-wait-toggle" class="px-2.5 py-1.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">Waiting Room: ON</button>
+            </div>
+          </div>
+
+          <div id="room-admin-claim" class="hidden-view p-3 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+            <div class="text-[11px] font-extrabold text-amber-900">Admin Powers</div>
+            <div class="flex gap-2">
+              <button onclick="adminClaimHostPower()" class="flex-1 py-1.5 rounded-full bg-amber-600 text-white text-[11px] font-bold">Claim Host</button>
+              <button onclick="endMeetingForAll()" class="flex-1 py-1.5 rounded-full bg-rose-600 text-white text-[11px] font-bold">End Meeting</button>
+            </div>
+          </div>
+
+          <div id="room-waiting-box" class="hidden-view p-3 rounded-2xl bg-blue-50 border border-blue-200 space-y-2"></div>
+
+          <div class="font-bold text-slate-500 text-[11px] uppercase">In This Meeting (<span id="room-people-count">1</span>)</div>
+          <div id="room-participants-list" class="space-y-2"></div>
+        </div>
+
+        <div id="rpanel-chat" class="hidden-view flex-1 flex flex-col overflow-hidden">
+          <div id="room-chat-messages" class="flex-1 overflow-y-auto p-3 space-y-2 text-xs"></div>
+          <div class="p-2.5 border-t border-slate-200 flex gap-1.5">
+            <input id="room-chat-input" type="text" placeholder="Message everyone..." onkeydown="if(event.key==='Enter') sendRoomChatMessage()" class="flex-1 px-3 py-2 rounded-xl bg-slate-100 text-xs focus:outline-none">
+            <button onclick="sendRoomChatMessage()" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">Send</button>
+          </div>
+        </div>
+
+        <div id="rpanel-polls" class="hidden-view flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+          <div id="poll-creator-box" class="hidden-view p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="font-extrabold text-slate-800">Create Quick Poll</div>
+            <input id="poll-q-input" type="text" placeholder="Ask a question..." class="w-full p-2 rounded-xl border border-slate-300 text-xs">
+            <input id="poll-opts-input" type="text" placeholder="Options comma-separated (Yes, No, Maybe)" class="w-full p-2 rounded-xl border border-slate-300 text-xs">
+            <button onclick="createMeetingPoll()" class="w-full py-2 rounded-full bg-blue-600 text-white font-bold text-xs">Launch Poll</button>
+          </div>
+          <div id="room-polls-list" class="space-y-2.5"></div>
+        </div>
+
+        <div id="rpanel-effects" class="hidden-view flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+          <div class="font-extrabold text-slate-800">Virtual Background</div>
+          <p class="text-[11px] text-slate-500">Applies live to your camera feed in this meeting.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="setVirtualBg('none')" class="p-3 rounded-2xl border border-slate-200 hover:border-blue-600 font-bold text-left">None (Original)</button>
+            <button onclick="setVirtualBg('blur')" class="p-3 rounded-2xl border border-slate-200 hover:border-blue-600 font-bold text-left">Soft Blur</button>
+            <button onclick="setVirtualBg('office')" class="p-3 rounded-2xl border border-slate-200 hover:border-blue-600 font-bold text-left">Modern Office</button>
+            <button onclick="setVirtualBg('studio')" class="p-3 rounded-2xl border border-slate-200 hover:border-blue-600 font-bold text-left">Dark Studio</button>
+            <button onclick="setVirtualBg('aurora')" class="p-3 rounded-2xl border border-slate-200 hover:border-blue-600 font-bold text-left">Aurora Gradient</button>
+            <label class="p-3 rounded-2xl border border-dashed border-blue-400 text-blue-700 font-bold text-left cursor-pointer">
+              + Upload Image
+              <input type="file" accept="image/*" class="hidden" onchange="uploadCustomVbg(event)">
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="bg-[#1a1d24] border-t border-white/10 px-3 py-3 flex flex-wrap items-center justify-center gap-2 sm:gap-3 shrink-0">
+      <button onclick="toggleMeetingMic()" id="btn-meet-mic" class="w-11 h-11 rounded-full bg-rose-600 hover:bg-rose-500 flex items-center justify-center transition" title="Microphone">
+        <i data-lucide="mic-off" class="w-5 h-5 text-white"></i>
+      </button>
+
+      <button onclick="toggleMeetingCam()" id="btn-meet-cam" class="w-11 h-11 rounded-full bg-rose-600 hover:bg-rose-500 flex items-center justify-center transition" title="Camera">
+        <i data-lucide="video-off" class="w-5 h-5 text-white"></i>
+      </button>
+
+      <button onclick="toggleMeetingScreenShare()" id="btn-meet-share" class="px-4 h-11 rounded-full bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 transition">
+        <i data-lucide="monitor-up" class="w-4 h-4"></i> <span id="lbl-meet-share">Share Screen</span>
+      </button>
+
+      <button onclick="toggleMeetingRecording()" id="btn-meet-rec" class="px-4 h-11 rounded-full bg-white/10 hover:bg-rose-600 text-xs font-bold flex items-center gap-1.5 transition">
+        <i data-lucide="disc" class="w-4 h-4 text-rose-400"></i> <span id="lbl-meet-rec">Record</span>
+      </button>
+
+      <button onclick="toggleRoomDrawer(true, 'effects')" class="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center" title="Virtual Background">
+        <i data-lucide="sparkles" class="w-5 h-5 text-sky-300"></i>
+      </button>
+
+      <button onclick="toggleRaiseHand()" class="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-base" title="Raise Hand">✋</button>
+
+      <button onclick="sendReaction('👏')" class="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-base" title="React">👏</button>
+
+      <button onclick="toggleRoomDrawer(true, 'participants')" class="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center" title="People">
+        <i data-lucide="users" class="w-5 h-5"></i>
+      </button>
+
+      <button onclick="toggleRoomDrawer(true, 'chat')" class="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center" title="Chat">
+        <i data-lucide="message-square" class="w-5 h-5"></i>
+      </button>
+
+      <button onclick="leaveMeetingRoom()" class="px-5 h-11 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center gap-1.5">
+        <i data-lucide="phone-off" class="w-4 h-4"></i> <span>Leave</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- WAITING ROOM OVERLAY -->
+  <div id="waiting-overlay" class="hidden-view fixed inset-0 z-[160] bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center space-y-4">
+    <div class="w-16 h-16 rounded-full bg-blue-600/20 text-blue-400 flex items-center justify-center text-3xl animate-pulse">⏳</div>
+    <h2 class="text-xl font-extrabold">Waiting Room</h2>
+    <p id="waiting-title" class="text-sm text-slate-300 max-w-sm">Please wait while the Host or Co-Host admits you to the meeting.</p>
+    <button onclick="cancelWaiting()" class="px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold">Cancel &amp; Leave</button>
+  </div>
+
+  <!-- MODALS -->
+  <div id="modal-meeting-setup" class="hidden-view fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-900">Start Instant Meeting</h3>
+        <button onclick="closeModal('modal-meeting-setup')" class="text-slate-400">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <label class="block font-bold text-slate-600">Meeting Title
+          <input id="ms-title" type="text" placeholder="e.g. Product Sync" class="mt-1 w-full p-2.5 rounded-xl border border-slate-300 font-semibold">
+        </label>
+        <label class="block font-bold text-slate-600">Duration
+          <select id="ms-dur" class="mt-1 w-full p-2.5 rounded-xl border border-slate-300 font-semibold">
+            <option value="0">Unlimited (until ended)</option>
+            <option value="30">30 minutes</option>
+            <option value="60" selected>1 hour</option>
+            <option value="120">2 hours</option>
+          </select>
+        </label>
+        <label class="flex items-center gap-2 font-bold text-slate-700 pt-1">
+          <input id="ms-waiting" type="checkbox" checked class="w-4 h-4 accent-blue-600"> Enable Waiting Room
+        </label>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('modal-meeting-setup')" class="px-4 py-2 rounded-full text-xs font-bold text-slate-600">Cancel</button>
+        <button onclick="confirmStartMeeting()" class="px-5 py-2 rounded-full bg-blue-600 text-white text-xs font-bold">Start Meeting</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-schedule-meeting" class="hidden-view fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-extrabold text-slate-900">Schedule Meeting</h3>
+        <button onclick="closeModal('modal-schedule-meeting')" class="text-slate-400">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <input id="sched-meet-title" type="text" placeholder="Meeting Topic" class="w-full p-2.5 rounded-xl border border-slate-300 font-semibold">
+        <input id="sched-meet-time" type="datetime-local" class="w-full p-2.5 rounded-xl border border-slate-300 font-semibold">
+        <select id="sched-meet-dur" class="w-full p-2.5 rounded-xl border border-slate-300 font-semibold">
+          <option value="0">Unlimited</option>
+          <option value="30">30 minutes</option>
+          <option value="60" selected>1 hour</option>
+          <option value="120">2 hours</option>
+        </select>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('modal-schedule-meeting')" class="px-4 py-2 rounded-full text-xs font-bold text-slate-600">Cancel</button>
+        <button onclick="saveScheduledMeeting()" class="px-5 py-2 rounded-full bg-blue-600 text-white text-xs font-bold">Schedule &amp; Notify</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-invite" class="hidden-view fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[130] flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl text-center">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">Invite to Meeting</h3>
+        <button onclick="closeModal('modal-invite')" class="text-slate-400">✕</button>
+      </div>
+      <img id="invite-qr-img" src="" alt="Meeting QR" class="w-40 h-40 mx-auto rounded-xl border border-slate-200">
+      <div class="p-3 rounded-2xl bg-slate-100 text-xs">
+        <div class="text-slate-500">Meeting Code</div>
+        <div id="invite-code-text" class="text-xl font-black text-blue-600 tracking-widest mt-0.5">000000</div>
+      </div>
+      <button onclick="copyMeetingShareLink()" class="w-full py-3 rounded-full bg-blue-600 text-white font-bold text-xs">Copy Shareable Link</button>
+    </div>
+  </div>
+
+  <div id="modal-notifications" class="hidden-view fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[130] flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">Live Notifications</h3>
+        <button onclick="closeModal('modal-notifications')" class="text-slate-400">✕</button>
+      </div>
+      <div id="notifications-list" class="space-y-2 max-h-80 overflow-y-auto text-xs"></div>
+    </div>
+  </div>
+
+  <div id="modal-rec-player" class="hidden-view fixed inset-0 bg-black/75 z-[140] flex items-center justify-center p-3">
+    <div class="bg-white rounded-3xl w-full max-w-3xl overflow-hidden shadow-2xl">
+      <div class="px-5 py-3 flex items-center justify-between border-b border-slate-100">
+        <div id="rp-title" class="font-extrabold text-sm text-slate-900 truncate">Recording</div>
+        <button onclick="closeRecPlayer()" class="text-slate-400 text-lg px-2">✕</button>
+      </div>
+      <div class="aspect-video bg-black relative">
+        <iframe id="rp-frame" class="w-full h-full" allow="autoplay; fullscreen" allowfullscreen></iframe>
+        <video id="rp-video" controls playsinline class="hidden-view w-full h-full object-contain"></video>
+      </div>
+      <div class="p-4 flex flex-wrap items-center gap-2 text-xs">
+        <a id="rp-download" target="_blank" rel="noopener" class="px-4 py-2 rounded-full bg-blue-600 text-white font-bold">Download</a>
+        <a id="rp-open" target="_blank" rel="noopener" class="px-4 py-2 rounded-full bg-slate-100 text-slate-700 font-bold">Open in Drive</a>
+        <span id="rp-note" class="text-[11px] text-slate-500"></span>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-admin-console" class="hidden-view fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-[140] flex items-center justify-center p-3">
+    <div class="bg-white rounded-3xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-6 pt-5 pb-3 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <div class="font-extrabold text-base text-slate-900">SJS 500 MEET — Admin Console</div>
+          <div class="text-[11px] text-slate-500">Sole Admin: guhanvinayakraj@gmail.com</div>
+        </div>
+        <button onclick="closeModal('modal-admin-console')" class="text-slate-400 text-lg px-2">✕</button>
+      </div>
+      <div class="px-6 py-2.5 flex gap-2 flex-wrap border-b border-slate-100 bg-slate-50">
+        <button id="ac-tab-analytics" onclick="acShow('analytics')" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-600 text-white">Analytics</button>
+        <button id="ac-tab-members" onclick="acShow('members')" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700">Members &amp; Passwords</button>
+        <button id="ac-tab-meetings" onclick="acShow('meetings')" class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700">All Meetings</button>
+      </div>
+      <div id="ac-body" class="p-6 overflow-y-auto space-y-4 text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+    const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzX55Yx6HQ9oBlJU-uSZgigwbBLQZUa2hGmRSJA033ciau8sHGZ5Z6zveviqwF8A74k/exec";
+    const PUBLIC_APP_URL = window.location.origin + window.location.pathname;
+    const PRIMARY_ADMIN_EMAIL = "guhanvinayakraj@gmail.com";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyArGg8VCR_RCB9fHN3fVlwR3a57iHAN9c4",
+      authDomain: "sjs500quiz-58d7d.firebaseapp.com",
+      databaseURL: "https://sjs500quiz-58d7d-default-rtdb.firebaseio.com",
+      projectId: "sjs500quiz-58d7d",
+      storageBucket: "sjs500quiz-58d7d.firebasestorage.app",
+      messagingSenderId: "352510619814",
+      appId: "1:352510619814:web:e95bc557b76bc4c053c467",
+      measurementId: "G-M8DYELW01L"
+    };
+
+    let auth = null, db = null;
+    if (typeof firebase !== 'undefined') {
+      firebase.initializeApp(firebaseConfig);
+      auth = firebase.auth();
+      db = firebase.database();
+      auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(() => auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(() => {}));
+    }
+
+    function detectPlatform() {
+      const ua = navigator.userAgent || '';
+      if (window.Capacitor && window.Capacitor.getPlatform) return window.Capacitor.getPlatform();
+      if (/Android/i.test(ua) && (window.matchMedia('(display-mode: standalone)').matches || /wv/i.test(ua))) return 'android_app';
+      if (/iPhone|iPad|iPod/i.test(ua) && (window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches)) return 'ios_app';
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return 'pwa_app';
+      return 'web';
+    }
+
+    let currentUser = null;
+    let isSignupMode = false;
+    let pendingMeetId = null;
+    let pendingUserName = "";
+    let activeMeetingId = null;
+    let activeMeetingData = null;
+
+    let localMediaStream = null;
+    let screenShareStream = null;
+    let isMicOn = false;
+    let isCamOn = false;
+    let isScreenSharing = false;
+    let isGalleryLayout = false;
+    let currentVbgMode = 'none';
+    let customVbgImg = null;
+    let vbgLoopId = null;
+
+    let localRecordingsLibrary = [];
+    let recordingsCache = [];
+    let confirmCallback = null;
+
+    function escHtml(t) {
+      return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 3600);
+    }
+
+    function showConfirmModal(title, msg, onOk) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-msg').textContent = msg;
+      confirmCallback = onOk;
+      document.getElementById('confirm-ok-btn').onclick = () => {
+        const fn = confirmCallback;
+        closeConfirmModal();
+        if (fn) fn();
+      };
+      document.getElementById('modal-confirm').classList.remove('hidden-view');
+    }
+
+    function closeConfirmModal() {
+      confirmCallback = null;
+      document.getElementById('modal-confirm').classList.add('hidden-view');
+    }
+
+    function openModal(id) { document.getElementById(id).classList.remove('hidden-view'); lucide.createIcons(); }
+    function closeModal(id) { document.getElementById(id).classList.add('hidden-view'); }
+
+    function showView(id) {
+      ['view-landing', 'view-dashboard', 'view-prejoin', 'view-meeting-room'].forEach(v => {
+        const el = document.getElementById(v);
+        if (el) el.classList.add('hidden-view');
+      });
+      document.getElementById(id).classList.remove('hidden-view');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function isAdminUser() {
+      return !!(currentUser && (currentUser.email || '').toLowerCase() === PRIMARY_ADMIN_EMAIL.toLowerCase());
+    }
+
+    async function callGas(payload) {
+      const user = firebase.auth().currentUser;
+      payload.idToken = user ? await user.getIdToken() : "";
+      const res = await fetch(GAS_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Server error");
+      return data.result;
+    }
+
+    function switchAuthTab(tab) {
+      document.getElementById('panel-account').classList.toggle('hidden-view', tab !== 'account');
+      document.getElementById('panel-join').classList.toggle('hidden-view', tab !== 'join');
+      document.getElementById('tab-account').className = tab === 'account' ? "py-2.5 rounded-full text-xs font-bold bg-slate-900 text-white shadow transition" : "py-2.5 rounded-full text-xs font-bold text-slate-600 hover:text-slate-900 transition";
+      document.getElementById('tab-join').className = tab === 'join' ? "py-2.5 rounded-full text-xs font-bold bg-slate-900 text-white shadow transition" : "py-2.5 rounded-full text-xs font-bold text-slate-600 hover:text-slate-900 transition";
+    }
+
+    function toggleSignupMode() {
+      isSignupMode = !isSignupMode;
+      document.getElementById('auth-error-box').classList.add('hidden-view');
+      document.getElementById('signup-name-wrap').classList.toggle('hidden-view', !isSignupMode);
+      document.getElementById('auth-heading').textContent = isSignupMode ? "Create SJS 500 MEET Account" : "Sign in to SJS 500 MEET";
+      document.getElementById('auth-submit-btn').textContent = isSignupMode ? "Sign up" : "Sign in";
+      document.getElementById('auth-toggle-text').textContent = isSignupMode ? "Already have an account?" : "New to SJS 500 MEET?";
+      document.getElementById('auth-toggle-link').textContent = isSignupMode ? "Sign in" : "Sign up";
+    }
+
+    function showAuthError(msg) {
+      const box = document.getElementById('auth-error-box');
+      box.textContent = msg;
+      box.classList.remove('hidden-view');
+    }
+
+    function formatGoogleAuthError(e) {
+      if (!e) return "Google sign-in failed.";
+      if (e.code === 'auth/unauthorized-domain') {
+        const host = window.location.hostname || '(local file / sandbox)';
+        return `Domain "${host}" is not authorized in Firebase Auth. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains, or host on GitHub Pages / Firebase Hosting.`;
+      }
+      if (e.code === 'auth/operation-not-supported-in-this-environment') {
+        return "Google Sign-In requires HTTPS/HTTP hosting (not file:// or restricted sandbox). Host on GitHub Pages / Firebase Hosting or use Email/Password.";
+      }
+      return e.message || "Google sign-in failed.";
+    }
+
+    if (auth && auth.getRedirectResult) {
+      auth.getRedirectResult().then(res => {
+        if (res && res.user) showToast("Signed in with Google!");
+      }).catch(e => {
+        if (e && e.code !== 'auth/popup-closed-by-user') showAuthError(formatGoogleAuthError(e));
+      });
+    }
+
+    function loginWithGoogle() {
+      if (!auth) return showAuthError("Firebase Auth not initialized. Check your internet connection.");
+      document.getElementById('auth-error-box').classList.add('hidden-view');
+      const provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      auth.signInWithPopup(provider).then(() => showToast("Signed in with Google!")).catch(e => {
+        if (e.code === 'auth/popup-blocked') {
+          showToast("Popup blocked — switching to Google redirect...");
+          return auth.signInWithRedirect(provider);
+        }
+        if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return;
+        showAuthError(formatGoogleAuthError(e));
+      });
+    }
+
+    function handleEmailAuth() {
+      document.getElementById('auth-error-box').classList.add('hidden-view');
+      const email = document.getElementById('auth-email').value.trim();
+      const pass = document.getElementById('auth-pass').value;
+      const name = document.getElementById('auth-fullname').value.trim();
+      const btn = document.getElementById('auth-submit-btn');
+
+      if (!email || !email.includes('@')) return showAuthError("Enter a valid email address.");
+      if (pass.length < 6) return showAuthError("Password must be at least 6 characters.");
+
+      btn.disabled = true;
+      btn.textContent = isSignupMode ? "Creating..." : "Signing in...";
+
+      const p = isSignupMode
+        ? auth.createUserWithEmailAndPassword(email, pass).then(c => c.user.updateProfile({ displayName: name || email.split('@')[0] }))
+        : auth.signInWithEmailAndPassword(email, pass);
+
+      p.then(() => showToast(isSignupMode ? "Account created!" : "Welcome back!"))
+        .catch(e => showAuthError(e.message))
+        .finally(() => { btn.disabled = false; btn.textContent = isSignupMode ? "Sign up" : "Sign in"; });
+    }
+
+    async function handleForgotPassword() {
+      const email = document.getElementById('auth-email').value.trim();
+      if (!email) return showAuthError("Enter your email address above first.");
+      try {
+        const snap = await db.ref('users').orderByChild('profile/email').equalTo(email.toLowerCase()).once('value');
+        let allowed = true;
+        snap.forEach(c => {
+          const prof = (c.val() || {}).profile;
+          if (prof && prof.canResetPassword === false) allowed = false;
+        });
+        if (!allowed) {
+          return showAuthError("Password reset is currently disabled for this account. Contact the Admin (guhanvinayakraj@gmail.com) to allow it.");
+        }
+        await auth.sendPasswordResetEmail(email);
+        showToast("Password reset link sent to " + email);
+      } catch (e) {
+        showAuthError(e.message);
+      }
+    }
+
+    function toggleGlobalNav(force) {
+      const open = typeof force === 'boolean' ? force : !document.body.classList.contains('nav-open');
+      document.body.classList.toggle('nav-open', open);
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function navGo(tab) {
+      toggleGlobalNav(false);
+      showView('view-dashboard');
+      switchDashTab(tab);
+    }
+
+    function saveMeetSession(data) {
+      const payload = JSON.stringify(Object.assign({}, data, { t: Date.now() }));
+      try { sessionStorage.setItem('sjs500meet_session_v1', payload); } catch (_) {}
+      try { localStorage.setItem('sjs500meet_session_v1', payload); } catch (_) {}
+    }
+
+    function loadMeetSession() {
+      let raw = null;
+      try { raw = sessionStorage.getItem('sjs500meet_session_v1'); } catch (_) {}
+      if (!raw) { try { raw = localStorage.getItem('sjs500meet_session_v1'); } catch (_) {} }
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.t && (Date.now() - parsed.t) > 12 * 3600 * 1000) {
+          clearMeetSession();
+          return null;
+        }
+        return parsed;
+      } catch (_) { return null; }
+    }
+
+    function clearMeetSession() {
+      try { sessionStorage.removeItem('sjs500meet_session_v1'); } catch (_) {}
+      try { localStorage.removeItem('sjs500meet_session_v1'); } catch (_) {}
+    }
+
+    async function logoutUser() {
+      toggleGlobalNav(false);
+      if (activeMeetingId) await leaveMeetingRoom();
+      clearMeetSession();
+      await auth.signOut();
+      showView('view-landing');
+      showToast("Signed out.");
+    }
+
+    if (auth) auth.onAuthStateChanged(async (user) => {
+      currentUser = user;
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlMeet = urlParams.get('meet');
+
+      if (!user) {
+        if (urlMeet) {
+          document.getElementById('guest-meet-input').value = urlMeet;
+          switchAuthTab('join');
+        }
+        showView('view-landing');
+        return;
+      }
+
+      if (!user.isAnonymous) {
+        const email = (user.email || "").toLowerCase();
+        const name = user.displayName || email.split('@')[0];
+        const providerId = (user.providerData && user.providerData[0]) ? user.providerData[0].providerId : 'password';
+        const platform = detectPlatform();
+
+        db.ref(`users/${user.uid}/profile`).update({
+          uid: user.uid,
+          name,
+          email,
+          authProvider: providerId === 'google.com' ? 'Google' : 'Email/Password',
+          platform,
+          lastLogin: Date.now()
+        }).catch(() => {});
+
+        db.ref('login_logs').push({
+          uid: user.uid,
+          email,
+          platform,
+          ts: Date.now()
+        }).catch(() => {});
+
+        document.getElementById('dash-user-name').textContent = name;
+        const admin = isAdminUser();
+        document.getElementById('dash-role-pill').textContent = admin ? "ADMIN" : "MEMBER";
+        document.getElementById('dash-role-pill').className = admin
+          ? "hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold uppercase"
+          : "hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-extrabold uppercase";
+        document.getElementById('btn-open-admin').classList.toggle('hidden-view', !admin);
+        const navAdmin = document.getElementById('nav-admin-link');
+        if (navAdmin) navAdmin.classList.toggle('hidden-view', !admin);
+
+        loadDashboardData();
+        listenNotifications();
+      }
+
+      const savedMeet = loadMeetSession();
+
+      if (urlMeet) {
+        openPrejoinRoom(urlMeet, user.displayName || (user.email ? user.email.split('@')[0] : 'Guest'));
+      } else if (savedMeet && savedMeet.meetId && savedMeet.uid === user.uid && !activeMeetingId) {
+        try {
+          const snap = await db.ref(`meetings/${savedMeet.meetId}`).once('value');
+          const m = snap.val();
+          if (m && m.status !== 'ended' && !(m.removed && m.removed[user.uid] && !isAdminUser())) {
+            enterMeetingRoomNow(savedMeet.meetId, savedMeet.userName || user.displayName || (user.email ? user.email.split('@')[0] : 'Guest'));
+            return;
+          }
+        } catch (_) {}
+        clearMeetSession();
+        showView(user.isAnonymous ? 'view-landing' : 'view-dashboard');
+      } else if (!user.isAnonymous) {
+        showView('view-dashboard');
+      } else {
+        showView('view-landing');
+      }
+    });
+
+    function extractMeetingId(raw) {
+      const s = (raw || "").trim();
+      if (!s) return "";
+      try {
+        if (s.includes('meet=')) {
+          const m = s.match(/meet=([A-Za-z0-9]+)/);
+          if (m) return m[1];
+        }
+      } catch (_) {}
+      return s.replace(/\s+/g, '');
+    }
+
+    async function joinMeetingFromLanding() {
+      const id = extractMeetingId(document.getElementById('guest-meet-input').value);
+      const name = document.getElementById('guest-meet-name').value.trim();
+      if (id.length < 4) return showToast("Enter a valid Meeting Link or Code.");
+      if (!name) return showToast("Enter your display name.");
+      if (!auth.currentUser) await auth.signInAnonymously();
+      openPrejoinRoom(id, name);
+    }
+
+    function joinMeetingFromDashboard() {
+      const id = extractMeetingId(document.getElementById('dash-join-input').value);
+      if (id.length < 4) return showToast("Enter a valid Meeting Code or Link.");
+      const name = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : "Member";
+      openPrejoinRoom(id, name);
+    }
+
+    async function openPrejoinRoom(meetId, userName) {
+      const snap = await db.ref(`meetings/${meetId}`).once('value');
+      if (!snap.exists()) return showToast("Meeting not found.");
+      const m = snap.val();
+      if (m.status === 'ended') return showToast("This meeting has ended.");
+      if (m.locked && !isAdminUser() && m.creatorUid !== auth.currentUser.uid) {
+        return showToast("This meeting is locked by the host.");
+      }
+
+      pendingMeetId = meetId;
+      pendingUserName = userName;
+      document.getElementById('prejoin-title').textContent = m.title || "SJS 500 MEET";
+      document.getElementById('prejoin-id').textContent = meetId;
+      document.getElementById('prejoin-avatar').textContent = userName.charAt(0).toUpperCase();
+      document.getElementById('prejoin-admin-badge').classList.toggle('hidden-view', !isAdminUser());
+      showView('view-prejoin');
+    }
+
+    function cancelPrejoin() {
+      stopAllLocalMedia();
+      pendingMeetId = null;
+      showView(currentUser && !currentUser.isAnonymous ? 'view-dashboard' : 'view-landing');
+    }
+
+    async function togglePrejoinMic() {
+      await toggleMeetingMic();
+      const btn = document.getElementById('pj-mic-btn');
+      btn.className = isMicOn ? "w-11 h-11 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg" : "w-11 h-11 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-lg";
+      btn.innerHTML = `<i data-lucide="${isMicOn ? 'mic' : 'mic-off'}" class="w-5 h-5"></i>`;
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    async function togglePrejoinCam() {
+      await toggleMeetingCam();
+      const btn = document.getElementById('pj-cam-btn');
+      btn.className = isCamOn ? "w-11 h-11 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg" : "w-11 h-11 rounded-full bg-rose-600 text-white flex items-center justify-center shadow-lg";
+      btn.innerHTML = `<i data-lucide="${isCamOn ? 'video' : 'video-off'}" class="w-5 h-5"></i>`;
+      syncPrejoinVideoPreview();
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
+
+    function syncPrejoinVideoPreview() {
+      const vid = document.getElementById('prejoin-video');
+      const cv = document.getElementById('prejoin-vbg-canvas');
+      const av = document.getElementById('prejoin-avatar');
+      if (!isCamOn || !localMediaStream) {
+        vid.classList.add('hidden-view');
+        cv.classList.add('hidden-view');
+        av.classList.remove('hidden-view');
+        return;
+      }
+      av.classList.add('hidden-view');
+      if (currentVbgMode === 'none') {
+        vid.srcObject = localMediaStream;
+        vid.classList.remove('hidden-view');
+        cv.classList.add('hidden-view');
+      } else {
+        vid.classList.add('hidden-view');
+        cv.classList.remove('hidden-view');
+        startVbgCanvasLoop(vid, cv);
+      }
+    }
+
+    function setVirtualBg(mode) {
+      currentVbgMode = mode;
+      document.querySelectorAll('.vbg-btn').forEach(b => {
+        b.className = b.dataset.vbg === mode
+          ? "vbg-btn px-3 py-1.5 rounded-full bg-blue-600 text-white text-xs font-bold"
+          : "vbg-btn px-3 py-1.5 rounded-full bg-slate-800 text-slate-200 text-xs font-bold";
+      });
+      if (isCamOn) {
+        syncPrejoinVideoPreview();
+        syncRoomLocalVideoPreview();
+      }
+      showToast(mode === 'none' ? "Virtual background off" : `Virtual background: ${mode}`);
+    }
+
+    function uploadCustomVbg(e) {
+      const f = e.target.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          customVbgImg = im;
+          setVirtualBg('custom');
+        };
+        im.src = r.result;
+      };
+      r.readAsDataURL(f);
+    }
+
+    function startVbgCanvasLoop(srcVideo, destCanvas) {
+      if (vbgLoopId) cancelAnimationFrame(vbgLoopId);
+      if (localMediaStream && srcVideo.srcObject !== localMediaStream) {
+        srcVideo.srcObject = localMediaStream;
+        srcVideo.play().catch(() => {});
+      }
+      const ctx = destCanvas.getContext('2d');
+      const render = () => {
+        if (!isCamOn || currentVbgMode === 'none') return;
+        const w = destCanvas.width = 640;
+        const h = destCanvas.height = 360;
+
+        if (currentVbgMode === 'custom' && customVbgImg) {
+          ctx.drawImage(customVbgImg, 0, 0, w, h);
+        } else if (currentVbgMode === 'office') {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#e2e8f0'); g.addColorStop(1, '#94a3b8');
+          ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = '#cbd5e1'; ctx.fillRect(40, 40, 180, 260);
+        } else if (currentVbgMode === 'studio') {
+          const g = ctx.createRadialGradient(w / 2, h / 2, 40, w / 2, h / 2, w / 1.2);
+          g.addColorStop(0, '#1e3a8a'); g.addColorStop(1, '#090d16');
+          ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        } else if (currentVbgMode === 'aurora') {
+          const g = ctx.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, '#0f172a'); g.addColorStop(0.5, '#0284c7'); g.addColorStop(1, '#6d28d9');
+          ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+        }
+
+        if (srcVideo.videoWidth > 0) {
+          if (currentVbgMode === 'blur') {
+            ctx.save();
+            ctx.filter = 'blur(12px)';
+            ctx.drawImage(srcVideo, 0, 0, w, h);
+            ctx.restore();
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(w / 2, h / 2 + 10, w * 0.24, h * 0.42, 0, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(srcVideo, 0, 0, w, h);
+            ctx.restore();
+          } else {
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(w / 2, h / 2 + 15, w * 0.23, h * 0.43, 0, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(srcVideo, 0, 0, w, h);
+            ctx.restore();
+          }
+        }
+        vbgLoopId = requestAnimationFrame(render);
+      };
+      vbgLoopId = requestAnimationFrame(render);
+    }
+
+    function switchDashTab(tab) {
+      document.getElementById('dpanel-active').classList.toggle('hidden-view', tab !== 'active');
+      document.getElementById('dpanel-recordings').classList.toggle('hidden-view', tab !== 'recordings');
+      document.getElementById('dtab-active').className = tab === 'active' ? "px-4 py-2 rounded-full text-xs font-bold bg-slate-900 text-white" : "px-4 py-2 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200";
+      document.getElementById('dtab-recordings').className = tab === 'recordings' ? "px-4 py-2 rounded-full text-xs font-bold bg-slate-900 text-white" : "px-4 py-2 rounded-full text-xs font-bold bg-white text-slate-600 border border-slate-200";
+    }
+
+    function openMeetingSetup() {
+      const n = currentUser ? (currentUser.displayName || (currentUser.email || '').split('@')[0]) : 'Team';
+      document.getElementById('ms-title').value = `${n}'s Meeting`;
+      openModal('modal-meeting-setup');
+    }
+
+    async function createAndStartMeeting(instant, title, schedIso, opts = {}) {
+      const meetId = Math.floor(100000 + Math.random() * 900000).toString();
+      const uid = auth.currentUser.uid;
+      const hostName = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : "Host";
+
+      await db.ref(`meetings/${meetId}`).set({
+        id: meetId,
+        title: title || `${hostName}'s Meeting`,
+        creatorUid: uid,
+        hostUid: uid,
+        hostName,
+        status: instant ? 'live' : 'scheduled',
+        scheduledAt: schedIso || new Date().toISOString(),
+        durationMin: opts.durationMin || 0,
+        waitingRoom: opts.waitingRoom !== false,
+        locked: false,
+        isRecording: false,
+        recordingStartedByUid: null,
+        recordingStartedByName: null,
+        createdAt: Date.now()
+      });
+
+      await db.ref('notifications').push().set({
+        title: instant ? `Live Meeting: ${title}` : `Scheduled: ${title}`,
+        body: `Host: ${hostName} • Code: ${meetId}`,
+        meetId,
+        ts: Date.now()
+      });
+
+      if (instant) {
+        openPrejoinRoom(meetId, hostName);
+      } else {
+        showToast("Meeting scheduled & members notified!");
+      }
+    }
+
+    function confirmStartMeeting() {
+      const title = document.getElementById('ms-title').value.trim();
+      if (!title) return showToast("Enter a meeting title.");
+      const dur = parseInt(document.getElementById('ms-dur').value, 10) || 0;
+      const waitingRoom = document.getElementById('ms-waiting').checked;
+      closeModal('modal-meeting-setup');
+      createAndStartMeeting(true, title, '', { durationMin: dur, waitingRoom });
+    }
+
+    function saveScheduledMeeting() {
+      const title = document.getElementById('sched-meet-title').value.trim() || "Scheduled Meeting";
+      const time = document.getElementById('sched-meet-time').value;
+      const dur = parseInt(document.getElementById('sched-meet-dur').value, 10) || 0;
+      closeModal('modal-schedule-meeting');
+      createAndStartMeeting(false, title, time ? new Date(time).toISOString() : new Date().toISOString(), { durationMin: dur, waitingRoom: true });
+    }
+
+    function loadDashboardData() {
+      db.ref('meetings').on('value', snap => {
+        const list = Object.entries(snap.val() || {})
+          .map(([k, v]) => v && Object.assign({ id: k }, v))
+          .filter(m => m && m.status !== 'ended')
+          .reverse();
+        const admin = isAdminUser();
+
+        document.getElementById('dpanel-active').innerHTML = list.length ? list.map(m => `
+          <div class="bg-white p-5 rounded-2xl border ${m.status === 'live' ? 'border-emerald-400 ring-2 ring-emerald-100' : 'border-slate-200'} pro-shadow flex flex-col justify-between space-y-3">
+            <div class="space-y-1">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${m.status === 'live' ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'}">
+                  ${m.status === 'live' ? '● LIVE NOW' : 'SCHEDULED'}
+                </span>
+                <span class="text-[11px] font-bold text-slate-500">ID: ${escHtml(m.id)}</span>
+              </div>
+              <h4 class="font-extrabold text-sm text-slate-900 pt-1">${escHtml(m.title)}</h4>
+              <p class="text-xs text-slate-500">Creator/Host: ${escHtml(m.hostName)}</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="openPrejoinRoom('${escHtml(m.id)}', currentUser.displayName || 'Member')" class="flex-1 py-2.5 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs">
+                Join Meeting
+              </button>
+              ${admin ? `<button onclick="adminEndSpecificMeeting('${escHtml(m.id)}')" class="px-3.5 py-2.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs">End</button>` : ''}
+            </div>
+          </div>`).join('')
+          : `<div class="col-span-full bg-white p-10 rounded-3xl border border-slate-200 text-center text-xs text-slate-400">No active meetings right now. Click "New Instant Meeting" to start one!</div>`;
+      });
+
+      db.ref('recordings').on('value', snap => {
+        recordingsCache = Object.values(snap.val() || {}).sort((a, b) => b.createdAt - a.createdAt);
+        renderRecordingsPanel();
+      });
+    }
+
+    function renderRecordingsPanel() {
+      const el = document.getElementById('dpanel-recordings');
+      if (!el) return;
+      const admin = isAdminUser();
+      const cloud = recordingsCache.map(r => `
+        <div class="bg-white p-5 rounded-2xl border border-blue-200 pro-shadow space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">CLOUD SAVED</span>
+            <span class="text-[10px] text-slate-400">${new Date(r.createdAt).toLocaleString()}</span>
+          </div>
+          <h4 class="font-extrabold text-sm text-slate-900">${escHtml(r.title)}</h4>
+          <div class="text-[11px] text-slate-500">${r.sizeMb} MB • Recorded by ${escHtml(r.by || 'Member')}</div>
+          <div class="flex gap-2">
+            <button onclick="openRecPlayer('${escHtml(r.id)}')" class="flex-1 py-2.5 rounded-full bg-blue-600 text-white font-bold text-xs">▶ Play</button>
+            <a href="https://drive.google.com/uc?export=download&id=${escHtml(r.fileId)}" target="_blank" rel="noopener" class="px-4 py-2.5 rounded-full bg-slate-100 text-slate-700 font-bold text-xs">Download</a>
+            ${admin ? `<button onclick="deleteRecording('${escHtml(r.id)}')" class="px-3 py-2.5 rounded-full bg-rose-50 text-rose-600 font-bold text-xs">Delete</button>` : ''}
+          </div>
+        </div>`).join('');
+
+      const local = localRecordingsLibrary.map((r, idx) => `
+        <div class="bg-white p-5 rounded-2xl border border-amber-200 pro-shadow space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-extrabold">DEVICE SAVED</span>
+            <span class="text-[10px] text-slate-400">${escHtml(r.date || '')}</span>
+          </div>
+          <h4 class="font-extrabold text-sm text-slate-900">${escHtml(r.title)}</h4>
+          <div class="text-[11px] text-slate-500">${r.sizeMb} MB • Ready to view</div>
+          <div class="flex gap-2">
+            <button onclick="openLocalRecPlayer(${idx})" class="flex-1 py-2.5 rounded-full bg-blue-600 text-white font-bold text-xs">▶ Play</button>
+            <a href="${r.url}" download="${r.filename}" class="px-4 py-2.5 rounded-full bg-slate-100 text-slate-700 font-bold text-xs">Download</a>
+          </div>
+        </div>`).join('');
+
+      el.innerHTML = (cloud + local) || `<div class="col-span-full bg-white p-10 rounded-3xl border border-slate-200 text-center text-xs text-slate-400">No recorded meetings yet.</div>`;
+    }
+
+    function openRecPlayer(id) {
+      const r = recordingsCache.find(x => x.id === id);
+      if (!r) return;
+      const frame = document.getElementById('rp-frame');
+      const vid = document.getElementById('rp-video');
+      vid.pause(); vid.removeAttribute('src'); vid.classList.add('hidden-view');
+      frame.classList.remove('hidden-view');
+      frame.src = `https://drive.google.com/file/d/${r.fileId}/preview`;
+      document.getElementById('rp-title').textContent = r.title;
+      document.getElementById('rp-download').href = `https://drive.google.com/uc?export=download&id=${r.fileId}`;
+      document.getElementById('rp-download').removeAttribute('download');
+      document.getElementById('rp-open').href = `https://drive.google.com/file/d/${r.fileId}/view`;
+      document.getElementById('rp-open').classList.remove('hidden-view');
+      document.getElementById('rp-note').textContent = "New cloud recordings can take 1–2 minutes to process in Drive; Download works immediately.";
+      openModal('modal-rec-player');
+    }
+    function openLocalRecPlayer(idx) {
+      const r = localRecordingsLibrary[idx];
+      if (!r) return;
+      const frame = document.getElementById('rp-frame');
+      const vid = document.getElementById('rp-video');
+      frame.src = 'about:blank'; frame.classList.add('hidden-view');
+      vid.classList.remove('hidden-view');
+      vid.src = r.url;
+      vid.play().catch(() => {});
+      document.getElementById('rp-title').textContent = r.title;
+      document.getElementById('rp-download').href = r.url;
+      document.getElementById('rp-download').setAttribute('download', r.filename);
+      document.getElementById('rp-open').classList.add('hidden-view');
+      document.getElementById('rp-note').textContent = "Playing directly from this device.";
+      openModal('modal-rec-player');
+    }
+    function closeRecPlayer() {
+      document.getElementById('rp-frame').src = 'about:blank';
+      const vid = document.getElementById('rp-video');
+      if (vid) { vid.pause(); vid.removeAttribute('src'); }
+      closeModal('modal-rec-player');
+    }
+
+    function deleteRecording(id) {
+      const r = recordingsCache.find(x => x.id === id);
+      if (!r || !isAdminUser()) return;
+      showConfirmModal("Delete Recording", "Permanently delete this cloud recording?", async () => {
+        try { await callGas({ action: 'recordingDelete', fileId: r.fileId }); } catch (_) {}
+        await db.ref(`recordings/${id}`).remove();
+        showToast("Recording deleted.");
+      });
+    }
+
+    function adminEndSpecificMeeting(meetId) {
+      if (!isAdminUser()) return;
+      showConfirmModal("End Meeting for All", "End this meeting for all participants?", async () => {
+        await db.ref(`meetings/${meetId}`).update({ status: 'ended', isRecording: false });
+        showToast("Meeting ended by Admin.");
+      });
+    }
+
+    function listenNotifications() {
+      db.ref('notifications').limitToLast(12).on('value', snap => {
+        const list = Object.values(snap.val() || {}).reverse();
+        const dot = document.getElementById('dash-notif-dot');
+        if (dot && list.length > 0) dot.classList.remove('hidden');
+        document.getElementById('notifications-list').innerHTML = list.length ? list.map(n => `
+          <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-slate-900">${escHtml(n.title)}</div>
+              <div class="text-[11px] text-slate-500">${escHtml(n.body)}</div>
+            </div>
+            ${n.meetId ? `<button onclick="closeModal('modal-notifications'); openPrejoinRoom('${escHtml(n.meetId)}', currentUser.displayName || 'Member')" class="px-3 py-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold shrink-0">Join</button>` : ''}
+          </div>`).join('') : `<p class="text-slate-400 text-center py-4">No notifications yet.</p>`;
+      });
+    }
+
+    let waitingOffs = [];
+    async function confirmEnterMeetingFromPrejoin() {
+      if (!pendingMeetId) return;
+      const meetId = pendingMeetId;
+      const userName = pendingUserName;
+      const snap = await db.ref(`meetings/${meetId}`).once('value');
+      const m = snap.val();
+      if (!m || m.status === 'ended') return showToast("Meeting has ended.");
+
+      const uid = auth.currentUser.uid;
+      const admin = isAdminUser();
+      const isCreator = m.creatorUid === uid;
+      const removed = !!(m.removed && m.removed[uid]);
+
+      const bypass = admin || isCreator || m.waitingRoom === false || (!removed && m.admitted && m.admitted[uid]);
+      if (bypass) {
+        return enterMeetingRoomNow(meetId, userName);
+      }
+
+      await db.ref(`meetings/${meetId}/waiting/${uid}`).set({ uid, name: userName, ts: Date.now() });
+      document.getElementById('waiting-title').textContent = `Waiting to join "${m.title}"...`;
+      document.getElementById('waiting-overlay').classList.remove('hidden-view');
+
+      const admitRef = db.ref(`meetings/${meetId}/admitted/${uid}`);
+      const denyRef = db.ref(`meetings/${meetId}/denied/${uid}`);
+      const stopWait = () => {
+        admitRef.off(); denyRef.off(); waitingOffs = [];
+        document.getElementById('waiting-overlay').classList.add('hidden-view');
+      };
+      waitingOffs = [stopWait, () => db.ref(`meetings/${meetId}/waiting/${uid}`).remove()];
+      admitRef.on('value', a => { if (a.val()) { stopWait(); enterMeetingRoomNow(meetId, userName); } });
+      denyRef.on('value', d => {
+        if (d.val()) {
+          stopWait();
+          db.ref(`meetings/${meetId}/denied/${uid}`).remove();
+          showToast("You were not admitted to this meeting.");
+        }
+      });
+    }
+
+    function cancelWaiting() {
+      waitingOffs.slice().reverse().forEach(f => { try { f(); } catch (_) {} });
+      waitingOffs = [];
+      document.getElementById('waiting-overlay').classList.add('hidden-view');
+    }
+
+    async function enterMeetingRoomNow(meetId, userName) {
+      const snap = await db.ref(`meetings/${meetId}`).once('value');
+      if (!snap.exists()) return showToast("Meeting not found.");
+      activeMeetingData = snap.val();
+      activeMeetingId = meetId;
+
+      const uid = auth.currentUser.uid;
+      const admin = isAdminUser();
+      const isCreator = activeMeetingData.creatorUid === uid;
+
+      let assignedRole = 'participant';
+      if (isCreator) assignedRole = 'host';
+      else if (admin) assignedRole = 'admin';
+
+      const updates = { status: 'live' };
+      if (isCreator) updates.hostUid = uid;
+      await db.ref(`meetings/${meetId}`).update(updates);
+
+      const partRef = db.ref(`meetings/${meetId}/participants/${uid}`);
+      await partRef.set({
+        uid,
+        name: userName,
+        role: assignedRole,
+        isAdmin: admin,
+        isCreator,
+        micOn: isMicOn,
+        camOn: isCamOn,
+        handRaised: false,
+        joinedAt: Date.now()
+      });
+      try { partRef.onDisconnect().remove(); } catch (_) {}
+      try { db.ref(`meetings/${meetId}/admitted/${uid}`).set(true); } catch (_) {}
+      saveMeetSession({ meetId, uid, userName, view: 'room' });
+
+      document.getElementById('room-meet-title').textContent = activeMeetingData.title;
+      document.getElementById('room-meet-id').textContent = meetId;
+      document.getElementById('room-local-name').textContent = `${userName} (You)`;
+      document.getElementById('room-local-avatar-fallback').textContent = userName.charAt(0).toUpperCase();
+
+      showView('view-meeting-room');
+      syncRoomLocalVideoPreview();
+      listenToMeetingRoom(meetId, uid);
+      rtcStart(meetId, uid);
+    }
+
+    async function reclaimCreatorHost() {
+      if (!activeMeetingId || !activeMeetingData) return;
+      const uid = auth.currentUser.uid;
+      if (activeMeetingData.creatorUid !== uid) return;
+      await db.ref(`meetings/${activeMeetingId}`).update({ hostUid: uid });
+      await db.ref(`meetings/${activeMeetingId}/participants/${uid}`).update({ role: 'host' });
+      showToast("You reclaimed Host power!");
+    }
+
+    async function adminClaimHostPower() {
+      if (!activeMeetingId || !isAdminUser()) return;
+      await db.ref(`meetings/${activeMeetingId}/participants/${auth.currentUser.uid}`).update({ role: 'host', isAdmin: true });
+      showToast("Admin claimed Host power!");
+    }
+
+    async function assignMeetingRole(targetUid, newRole) {
+      if (!activeMeetingId || !activeMeetingData) return;
+      const participants = Object.values(activeMeetingData.participants || {});
+      const me = participants.find(p => p.uid === auth.currentUser.uid) || {};
+      const canAssign = isAdminUser() || me.role === 'host';
+      if (!canAssign) return showToast("Only Host or Admin can assign roles.");
+
+      if (newRole === 'host') {
+        const currentHosts = participants.filter(p => p.role === 'host' && p.uid !== targetUid);
+        if (currentHosts.length >= 2) {
+          return showToast("Host limit reached: Only 2 Hosts allowed (Creator + Admin). Make them Co-Host instead.");
+        }
+      }
+      await db.ref(`meetings/${activeMeetingId}/participants/${targetUid}`).update({ role: newRole });
+      showToast(`Role updated to ${newRole.toUpperCase()}!`);
+    }
+
+    async function removeMeetingParticipant(targetUid) {
+      if (!activeMeetingId || !activeMeetingData) return;
+      const participants = activeMeetingData.participants || {};
+      const me = participants[auth.currentUser.uid] || {};
+      const target = participants[targetUid];
+      if (!target) return;
+
+      const amAdmin = isAdminUser();
+      const amHost = me.role === 'host';
+      const amCoHost = me.role === 'cohost';
+
+      if (!amAdmin) {
+        if (target.isAdmin || target.role === 'admin') return showToast("Nobody can remove the Admin.");
+        if (target.role === 'host') return showToast("Only the Admin can remove a Host.");
+        if (amCoHost && target.role === 'cohost') return showToast("Co-Hosts cannot remove other Co-Hosts.");
+        if (!amHost && !amCoHost) return showToast("Permission denied.");
+      }
+
+      showConfirmModal("Remove Participant", `Remove ${target.name} from the meeting?`, async () => {
+        await db.ref(`meetings/${activeMeetingId}`).update({
+          [`removed/${targetUid}`]: true,
+          [`admitted/${targetUid}`]: null,
+          [`participants/${targetUid}`]: null
+        });
+        showToast(`${target.name} removed.`);
+      });
+    }
+
+    async function hostMuteParticipant(targetUid) {
+      if (!activeMeetingId || !activeMeetingData) return;
+      const target = (activeMeetingData.participants || {})[targetUid];
+      if (target && (target.isAdmin || target.role === 'admin') && !isAdminUser()) {
+        return showToast("Cannot mute the Admin.");
+      }
+      await db.ref(`meetings/${activeMeetingId}/participants/${targetUid}`).update({ micOn: false, forceMuted: Date.now() });
+    }
+
+    async function hostMuteAllParticipants() {
+      if (!activeMeetingId || !activeMeetingData) return;
+      const uid = auth.currentUser.uid;
+      const up = {};
+      Object.values(activeMeetingData.participants || {}).forEach(p => {
+        if (p.uid !== uid && !p.isAdmin && p.role !== 'admin') {
+          up[`participants/${p.uid}/micOn`] = false;
+          up[`participants/${p.uid}/forceMuted`] = Date.now();
+        }
+      });
+      await db.ref(`meetings/${activeMeetingId}`).update(up);
+      showToast("All participants muted.");
+    }
+
+    async function toggleMeetingLock() {
+      if (!activeMeetingId || !activeMeetingData) return;
+      const next = !activeMeetingData.locked;
+      await db.ref(`meetings/${activeMeetingId}`).update({ locked: next });
+      showToast(next ? "Meeting locked." : "Meeting unlocked.");
+    }
+
+    async function toggleWaitingRoomSetting() {
+      if (!activeMeetingId || !activeMeetingData) return;
+      const next = !activeMeetingData.waitingRoom;
+      await db.ref(`meetings/${activeMeetingId}`).update({ waitingRoom: next });
+      showToast(next ? "Waiting Room enabled." : "Waiting Room disabled.");
+    }
+
+    function listenToMeetingRoom(meetId, uid) {
+      db.ref(`meetings/${meetId}`).on('value', snap => {
+        const m = snap.val();
+        if (!m || m.status === 'ended') {
+          showToast("Meeting ended.");
+          return cleanupAndExitMeeting();
+        }
+        activeMeetingData = m;
+
+        if (m.removed && m.removed[uid] && !isAdminUser()) {
+          showToast("You were removed from the meeting.");
+          return cleanupAndExitMeeting();
+        }
+
+        const participants = Object.values(m.participants || {});
+        const me = (m.participants && m.participants[uid]) || { role: isAdminUser() ? 'admin' : 'participant' };
+        const amAdmin = isAdminUser();
+        const amHost = me.role === 'host';
+        const amCoHost = me.role === 'cohost';
+        const amPrivileged = amAdmin || amHost || amCoHost;
+
+        document.getElementById('room-role-badge').textContent = amAdmin ? (amHost ? 'ADMIN HOST' : 'ADMIN') : me.role.toUpperCase();
+        document.getElementById('room-admin-end-btn').classList.toggle('hidden-view', !amAdmin);
+        document.getElementById('room-reclaim-host-btn').classList.toggle('hidden-view', !(m.creatorUid === uid && me.role !== 'host'));
+        document.getElementById('room-lock-badge').classList.toggle('hidden-view', !m.locked);
+        document.getElementById('room-host-controls').classList.toggle('hidden-view', !amPrivileged);
+        document.getElementById('room-admin-claim').classList.toggle('hidden-view', !amAdmin);
+        document.getElementById('poll-creator-box').classList.toggle('hidden-view', !amPrivileged);
+
+        document.getElementById('btn-lock-meet').textContent = m.locked ? "Unlock Room" : "Lock Room";
+        document.getElementById('btn-wait-toggle').textContent = m.waitingRoom ? "Waiting Room: ON" : "Waiting Room: OFF";
+
+        document.getElementById('room-rec-badge').classList.toggle('hidden-view', !m.isRecording);
+        document.getElementById('room-rec-consent-bar').classList.toggle('hidden-view', !m.isRecording);
+        document.getElementById('room-rec-starter').textContent = m.recordingStartedByName || "a participant";
+
+        if (me.forceMuted && isMicOn) {
+          toggleMeetingMic(false);
+          showToast("You were muted by Host/Admin.");
+        }
+
+        const waitingList = Object.values(m.waiting || {});
+        const wBox = document.getElementById('room-waiting-box');
+        if (amPrivileged && waitingList.length > 0) {
+          wBox.classList.remove('hidden-view');
+          wBox.innerHTML = `<div class="flex items-center justify-between"><span class="font-extrabold text-blue-900">Waiting Room (${waitingList.length})</span>
+            <button onclick="admitAllWaiting()" class="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold">Admit All</button></div>` +
+            waitingList.map(w => `<div class="flex items-center justify-between gap-2 pt-1">
+              <span class="font-bold text-slate-800 truncate">${escHtml(w.name)}</span>
+              <div class="flex gap-1">
+                <button onclick="admitParticipant('${escHtml(w.uid)}')" class="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-bold">Admit</button>
+                <button onclick="denyParticipant('${escHtml(w.uid)}')" class="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-bold">Deny</button>
+              </div>
+            </div>`).join('');
+        } else {
+          wBox.classList.add('hidden-view');
+        }
+
+        const remotes = participants.filter(p => p.uid !== uid);
+        const tilesHtml = remotes.map(p => `
+          <div class="bg-[#232730] rounded-2xl border ${p.role !== 'participant' ? 'border-blue-500/60' : 'border-white/10'} relative overflow-hidden flex flex-col items-center justify-center min-h-[180px] p-4">
+            <video data-peer="${escHtml(p.uid)}" autoplay playsinline class="absolute inset-0 w-full h-full object-cover ${p.camOn ? '' : 'hidden-view'}"></video>
+            <div class="w-16 h-16 rounded-full bg-indigo-600 text-white font-black text-2xl flex items-center justify-center shadow">${escHtml(p.name.charAt(0).toUpperCase())}</div>
+            <div class="mt-2 text-xs font-bold text-slate-200 flex items-center gap-1.5 z-10 bg-black/50 px-2.5 py-1 rounded-lg">
+              <span>${escHtml(p.name)}</span>
+              ${p.role !== 'participant' ? `<span class="px-1.5 py-0.5 rounded bg-blue-600 text-[9px] uppercase">${escHtml(p.role)}</span>` : ''}
+              ${p.handRaised ? `<span>✋</span>` : ''}
+            </div>
+            <div class="absolute bottom-2.5 right-3 text-[11px] ${p.micOn ? 'text-emerald-400' : 'text-rose-400'} font-bold z-10">${p.micOn ? '🎤' : '🔇'}</div>
+          </div>`).join('');
+        rtcSetTiles(tilesHtml, m);
+
+        document.getElementById('room-people-count').textContent = participants.length;
+        document.getElementById('room-participants-list').innerHTML = participants.map(p => {
+          const canRemove = amAdmin
+            ? (p.uid !== uid)
+            : (amHost ? (p.uid !== uid && !p.isAdmin && p.role !== 'admin' && p.role !== 'host') : (amCoHost ? (p.uid !== uid && p.role === 'participant' && !p.isAdmin) : false));
+          const canPromote = (amAdmin || amHost) && p.uid !== uid && !p.isAdmin;
+
+          return `
+            <div class="p-2.5 rounded-2xl bg-slate-100 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-slate-900 truncate">${escHtml(p.name)} ${p.handRaised ? '✋' : ''}</div>
+                <div class="text-[10px] font-extrabold uppercase ${p.isAdmin ? 'text-amber-600' : (p.role === 'host' ? 'text-blue-600' : 'text-indigo-600')}">
+                  ${p.isAdmin ? 'ADMIN' : p.role} ${p.isCreator ? '• CREATOR' : ''}
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1 justify-end">
+                ${amPrivileged && p.uid !== uid && !p.isAdmin ? `<button onclick="hostMuteParticipant('${escHtml(p.uid)}')" class="px-2 py-1 rounded-full bg-slate-700 text-white text-[10px] font-bold">Mute</button>` : ''}
+                ${canPromote ? `<button onclick="assignMeetingRole('${escHtml(p.uid)}','${p.role === 'cohost' ? 'participant' : 'cohost'}')" class="px-2 py-1 rounded-full bg-indigo-600 text-white text-[10px] font-bold">${p.role === 'cohost' ? 'Un-CoHost' : 'Co-Host'}</button>` : ''}
+                ${canPromote ? `<button onclick="assignMeetingRole('${escHtml(p.uid)}','host')" class="px-2 py-1 rounded-full bg-amber-600 text-white text-[10px] font-bold">Host</button>` : ''}
+                ${canRemove ? `<button onclick="removeMeetingParticipant('${escHtml(p.uid)}')" class="px-2 py-1 rounded-full bg-rose-600 text-white text-[10px] font-bold">Remove</button>` : ''}
+              </div>
+            </div>`;
+        }).join('');
+      });
+
+      const chatRef = db.ref(`meetings/${meetId}/chat`);
+      const pollsRef = db.ref(`meetings/${meetId}/polls`);
+      const reactRef = db.ref(`meetings/${meetId}/reactions`).limitToLast(1);
+      RTC.offRoom = [
+        () => db.ref(`meetings/${meetId}`).off(),
+        () => chatRef.off(),
+        () => pollsRef.off(),
+        () => reactRef.off()
+      ];
+      chatRef.on('value', snap => {
+        const msgs = Object.values(snap.val() || {});
+        document.getElementById('room-chat-messages').innerHTML = msgs.map(c => `
+          <div class="p-2.5 rounded-2xl bg-slate-100 space-y-0.5">
+            <div class="text-[10px] font-bold text-blue-600">${escHtml(c.sender)}</div>
+            <div class="text-xs text-slate-900 break-words">${escHtml(c.text)}</div>
+          </div>`).join('') || `<p class="text-center text-slate-400 py-4">No messages yet.</p>`;
+      });
+
+      pollsRef.on('value', snap => {
+        const polls = Object.entries(snap.val() || {}).map(([id, p]) => Object.assign({ id }, p)).reverse();
+        document.getElementById('room-polls-list').innerHTML = polls.map(p => {
+          const votes = p.votes || {};
+          const total = Object.keys(votes).length;
+          return `
+            <div class="p-3 rounded-2xl bg-slate-100 space-y-2">
+              <div class="font-extrabold text-slate-900">${escHtml(p.question)}</div>
+              ${(p.options || []).map((opt, idx) => {
+                const count = Object.values(votes).filter(v => v === idx).length;
+                const pct = total ? Math.round((count / total) * 100) : 0;
+                const voted = votes[uid] === idx;
+                return `<button onclick="voteMeetingPoll('${escHtml(p.id)}', ${idx})" class="w-full text-left p-2 rounded-xl border ${voted ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-white'} text-xs font-bold flex justify-between">
+                  <span>${escHtml(opt)}</span><span>${pct}% (${count})</span>
+                </button>`;
+              }).join('')}
+            </div>`;
+        }).join('') || `<p class="text-center text-slate-400 py-4">No active polls.</p>`;
+      });
+
+      reactRef.on('child_added', snap => {
+        const r = snap.val();
+        if (r && Date.now() - r.ts < 5000) spawnFloatingEmoji(r.emoji);
+      });
+    }
+
+    async function admitParticipant(uid) {
+      if (!activeMeetingId) return;
+      await db.ref(`meetings/${activeMeetingId}`).update({ [`admitted/${uid}`]: true, [`waiting/${uid}`]: null, [`removed/${uid}`]: null });
+    }
+    async function admitAllWaiting() {
+      const w = Object.keys(((await db.ref(`meetings/${activeMeetingId}/waiting`).once('value')).val()) || {});
+      for (const u of w) await admitParticipant(u);
+    }
+    async function denyParticipant(uid) {
+      if (!activeMeetingId) return;
+      await db.ref(`meetings/${activeMeetingId}`).update({ [`denied/${uid}`]: true, [`waiting/${uid}`]: null });
+    }
+
+    async function toggleMeetingRecording() {
+      if (!activeMeetingId || !activeMeetingData) return;
+      const uid = auth.currentUser.uid;
+      const me = (activeMeetingData.participants || {})[uid] || {};
+      const canStop = isAdminUser() || me.role === 'host' || me.role === 'cohost' || activeMeetingData.recordingStartedByUid === uid;
+
+      if (activeMeetingData.isRecording) {
+        if (!canStop) {
+          return showToast("Only Admin, Host, Co-Host, or the person who started recording can stop it.");
+        }
+        if (RTC.rec) await stopCompositeRecording();
+        await db.ref(`meetings/${activeMeetingId}`).update({
+          isRecording: false,
+          recordingStartedByUid: null,
+          recordingStartedByName: null
+        });
+        showToast("Recording stopped.");
+        return;
+      }
+
+      if (!window.MediaRecorder) return showToast("Recording is not supported in this browser.");
+      try {
+        const W = 1280, H = 720;
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const ctx = cv.getContext('2d');
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ac = new AC(); await ac.resume();
+        const dest = ac.createMediaStreamDestination();
+        const silentOsc = ac.createOscillator();
+        const silentGain = ac.createGain();
+        silentGain.gain.value = 0;
+        silentOsc.connect(silentGain); silentGain.connect(dest);
+        silentOsc.start();
+        const srcs = {};
+        const addAudio = tr => {
+          if (!tr || tr.kind !== 'audio' || srcs[tr.id] || tr.readyState === 'ended') return;
+          try { const n = ac.createMediaStreamSource(new MediaStream([tr])); n.connect(dest); srcs[tr.id] = n; } catch (_) {}
+        };
+        const draw = () => {
+          if (localMediaStream) localMediaStream.getAudioTracks().forEach(addAudio);
+          Object.values(RTC.cam).forEach(s => s.getAudioTracks().forEach(addAudio));
+          Object.values(RTC.extra).forEach(map => Object.values(map).forEach(s => s.getAudioTracks().forEach(addAudio)));
+          if (screenShareStream) screenShareStream.getAudioTracks().forEach(addAudio);
+          ctx.fillStyle = "#13151a"; ctx.fillRect(0, 0, W, H);
+          const parts = Object.values((activeMeetingData && activeMeetingData.participants) || {});
+          const tiles = parts.map(p => {
+            const el = p.uid === RTC.me
+              ? (currentVbgMode !== 'none' ? document.getElementById('room-local-vbg-canvas') : document.getElementById('room-local-video'))
+              : document.querySelector(`[data-peer="${p.uid}"]`);
+            const ready = el && ((el.videoWidth && el.videoWidth > 0) || (el.tagName === 'CANVAS' && el.width > 0));
+            return { name: p.name || '?', el: (p.camOn && ready) ? el : null };
+          });
+          const spWrap = document.getElementById('room-screen-spotlight');
+          const spVid = document.getElementById('room-screen-video');
+          const spBoard = document.getElementById('room-mobile-board-canvas');
+          const hasSpotlight = spWrap && !spWrap.classList.contains('hidden-view');
+          const spSrc = hasSpotlight ? ((!spVid.classList.contains('hidden-view') && spVid.videoWidth > 0) ? spVid : (!spBoard.classList.contains('hidden-view') ? spBoard : null)) : null;
+
+          const drawTile = (t, x, y, tw, th) => {
+            ctx.fillStyle = "#232730"; ctx.fillRect(x, y, tw, th);
+            if (t.el) ctx.drawImage(t.el, x, y, tw, th);
+            else {
+              ctx.fillStyle = "#2563eb"; ctx.beginPath(); ctx.arc(x + tw / 2, y + th / 2, Math.min(42, th * 0.25), 0, 7); ctx.fill();
+              ctx.fillStyle = "#fff"; ctx.font = "bold 28px Inter, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+              ctx.fillText(t.name.charAt(0).toUpperCase(), x + tw / 2, y + th / 2);
+            }
+            ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(x, y + th - 26, Math.min(tw, 220), 26);
+            ctx.fillStyle = "#fff"; ctx.font = "13px Inter, sans-serif"; ctx.textAlign = "left";
+            ctx.fillText(t.name.slice(0, 22), x + 8, y + th - 13);
+          };
+
+          if (spSrc) {
+            ctx.drawImage(spSrc, 8, 8, 944, H - 16);
+            const side = tiles.slice(0, 4);
+            const sh = (H - 16) / Math.max(side.length, 1);
+            side.forEach((t, i) => drawTile(t, 960, 8 + i * sh, W - 968, sh - 6));
+          } else {
+            const n = Math.max(tiles.length, 1), cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols);
+            const w = W / cols, h = H / rows;
+            tiles.forEach((t, i) => drawTile(t, (i % cols) * w + 6, Math.floor(i / cols) * h + 6, w - 12, h - 12));
+          }
+        };
+        draw();
+        const timer = setInterval(draw, 66);
+        const out = new MediaStream([...cv.captureStream(15).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+        const rec = new MediaRecorder(out);
+        const chunks = [];
+        const meetIdAtStart = activeMeetingId;
+        const titleAtStart = (activeMeetingData && activeMeetingData.title) ? activeMeetingData.title : "SJS 500 MEET Recording";
+        let resolveDone = null;
+        const donePromise = new Promise(res => { resolveDone = res; });
+        let finalized = false;
+        const finalizeRecording = () => {
+          if (finalized) return;
+          finalized = true;
+          clearInterval(timer);
+          try { ac.close(); } catch (_) {}
+          const blob = new Blob(chunks, { type: 'video/webm' });
+          if (blob.size > 0) {
+            const url = URL.createObjectURL(blob);
+            const filename = `SJS500MEET_${Date.now()}.webm`;
+            localRecordingsLibrary.unshift({ title: titleAtStart, url, filename, sizeMb: (blob.size / 1048576).toFixed(2), date: new Date().toLocaleString() });
+            renderRecordingsPanel();
+            uploadRecordingToCloud(blob, titleAtStart, filename, url, meetIdAtStart);
+          }
+          if (resolveDone) resolveDone();
+        };
+        rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+        rec.onstop = finalizeRecording;
+        rec.start(1000);
+        RTC.rec = { rec, timer, donePromise, finalizeRecording };
+        document.getElementById('lbl-meet-rec').textContent = "Stop Rec";
+
+        await db.ref(`meetings/${activeMeetingId}`).update({
+          isRecording: true,
+          recordingStartedByUid: uid,
+          recordingStartedByName: me.name || "Participant"
+        });
+        showToast("Recording started!");
+      } catch (err) {
+        showToast("Recording error: " + err.message);
+      }
+    }
+
+    async function stopCompositeRecording() {
+      const r = RTC.rec;
+      RTC.rec = null;
+      const lbl = document.getElementById('lbl-meet-rec');
+      if (lbl) lbl.textContent = "Record";
+      if (!r) return;
+      if (r.rec && r.rec.state !== 'inactive') {
+        try { r.rec.requestData(); } catch (_) {}
+        try { r.rec.stop(); } catch (_) {}
+      } else if (r.finalizeRecording) {
+        r.finalizeRecording();
+      }
+      if (r.donePromise) {
+        await Promise.race([r.donePromise, new Promise(res => setTimeout(res, 2500))]);
+      }
+    }
+
+    function blobToB64(b) {
+      return new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result).split(',')[1]);
+        r.onerror = rej;
+        r.readAsDataURL(b);
+      });
+    }
+
+    async function uploadRecordingToCloud(blob, title, filename, localUrl, meetingId) {
+      const CH = 1572864;
+      const sizeMb = (blob.size / 1048576).toFixed(2);
+      try {
+        showToast("Saving recording to cloud...");
+        const init = await callGas({ action: 'recordingInit', name: filename, mime: 'video/webm' });
+        let start = 0, fileId = null;
+        while (start < blob.size) {
+          const end = Math.min(start + CH, blob.size);
+          const r = await callGas({ action: 'recordingChunk', sessionUrl: init.sessionUrl, start, total: blob.size, data: await blobToB64(blob.slice(start, end)) });
+          start = end;
+          if (r && r.done) fileId = r.fileId;
+        }
+        if (!fileId) throw new Error("Upload incomplete");
+        const ref = db.ref('recordings').push();
+        await ref.set({ id: ref.key, title, meetingId: meetingId || '', fileId, sizeMb, createdAt: Date.now(), by: (currentUser && (currentUser.displayName || currentUser.email)) || 'Member' });
+        showToast("Recording saved to Web & App!");
+      } catch (_) {
+        showToast("Saved to device (Recorded Meetings tab).");
+      }
+    }
+
+    const RTC_ICE = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
+    const RTC = { pcs: {}, tx: {}, cam: {}, extra: {}, senders: {}, making: {}, ignore: {}, offs: [], offRoom: [], me: null, rec: null };
+
+    function rtcSend(to, msg) {
+      if (!activeMeetingId || !RTC.me) return;
+      db.ref(`meetings/${activeMeetingId}/signals/${to}`).push({ from: RTC.me, m: JSON.stringify(msg) });
+    }
+
+    function rtcPc(peer) {
+      if (RTC.pcs[peer]) return RTC.pcs[peer];
+      const pc = new RTCPeerConnection(RTC_ICE);
+      RTC.pcs[peer] = pc; RTC.cam[peer] = new MediaStream(); RTC.extra[peer] = {}; RTC.senders[peer] = [];
+      RTC.making[peer] = false; RTC.ignore[peer] = false;
+      RTC.tx[peer] = { a: pc.addTransceiver('audio', { direction: 'sendrecv' }), v: pc.addTransceiver('video', { direction: 'sendrecv' }) };
+      pc.onicecandidate = e => { if (e.candidate) rtcSend(peer, { c: e.candidate.toJSON() }); };
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'failed' && pc.restartIce) { try { pc.restartIce(); } catch (_) {} }
+      };
+      pc.onnegotiationneeded = async () => {
+        try {
+          RTC.making[peer] = true;
+          await pc.setLocalDescription();
+          rtcSend(peer, { d: pc.localDescription.toJSON() });
+        } catch (_) {} finally {
+          RTC.making[peer] = false;
+        }
+      };
+      pc.ontrack = e => {
+        const s = e.streams && e.streams[0];
+        if (s) { RTC.extra[peer][s.id] = s; rtcRenderScreen(activeMeetingData); }
+        else { RTC.cam[peer].addTrack(e.track); rtcAttach(); }
+      };
+      if (isScreenSharing && screenShareStream) {
+        screenShareStream.getTracks().forEach(t => RTC.senders[peer].push(pc.addTrack(t, screenShareStream)));
+      }
+      rtcSyncLocal();
+      return pc;
+    }
+
+    async function rtcOnSignal(from, msg) {
+      const pc = rtcPc(from);
+      const polite = RTC.me < from;
+      try {
+        if (msg.d) {
+          const offerCollision = msg.d.type === 'offer' && (RTC.making[from] || pc.signalingState !== 'stable');
+          RTC.ignore[from] = !polite && offerCollision;
+          if (RTC.ignore[from]) return;
+          await pc.setRemoteDescription(msg.d);
+          if (msg.d.type === 'offer') {
+            await pc.setLocalDescription();
+            rtcSend(from, { d: pc.localDescription.toJSON() });
+          }
+        } else if (msg.c) {
+          try { await pc.addIceCandidate(msg.c); } catch (err) { if (!RTC.ignore[from]) throw err; }
+        }
+      } catch (_) {}
+    }
+
+    function rtcSyncLocal() {
+      if (!localMediaStream) return;
+      const a = localMediaStream.getAudioTracks()[0], v = localMediaStream.getVideoTracks()[0];
+      Object.keys(RTC.tx).forEach(p => {
+        if (a) RTC.tx[p].a.sender.replaceTrack(a).catch(() => {});
+        if (v) RTC.tx[p].v.sender.replaceTrack(v).catch(() => {});
+      });
+    }
+
+    function rtcStart(meetId, uid) {
+      rtcStop(true);
+      RTC.me = uid;
+      const sigRef = db.ref(`meetings/${meetId}/signals/${uid}`);
+      const partRef = db.ref(`meetings/${meetId}/participants`);
+      sigRef.on('child_added', snap => {
+        const v = snap.val(); snap.ref.remove();
+        if (v && v.from) { try { rtcOnSignal(v.from, JSON.parse(v.m)); } catch (_) {} }
+      });
+      partRef.on('child_added', s => { if (s.key !== uid) rtcPc(s.key); });
+      partRef.on('child_removed', s => {
+        if (RTC.pcs[s.key]) { try { RTC.pcs[s.key].close(); } catch (_) {} }
+        delete RTC.pcs[s.key]; delete RTC.tx[s.key]; delete RTC.cam[s.key];
+      });
+      RTC.offs = [() => sigRef.off(), () => partRef.off()];
+    }
+
+    function rtcStop(quiet) {
+      RTC.offs.forEach(f => { try { f(); } catch (_) {} }); RTC.offs = [];
+      Object.keys(RTC.pcs).forEach(k => { try { RTC.pcs[k].close(); } catch (_) {} delete RTC.pcs[k]; });
+      if (!quiet && RTC.rec) stopCompositeRecording();
+    }
+
+    function rtcSetTiles(html, m) {
+      const el = document.getElementById('room-remote-tiles');
+      if (el.dataset.sig !== html) { el.innerHTML = html; el.dataset.sig = html; }
+      rtcAttach();
+      rtcRenderScreen(m);
+    }
+
+    function rtcAttach() {
+      document.querySelectorAll('[data-peer]').forEach(v => {
+        const s = RTC.cam[v.dataset.peer];
+        if (s && v.srcObject !== s) { v.srcObject = s; v.play().catch(() => {}); }
+      });
+    }
+
+    function rtcRenderScreen(m) {
+      const sp = document.getElementById('room-screen-spotlight');
+      const vid = document.getElementById('room-screen-video');
+      const cv = document.getElementById('room-mobile-board-canvas');
+      const sc = m && m.screen;
+      if (!sc) { if (!isScreenSharing) { sp.classList.add('hidden-view'); vid.srcObject = null; } return; }
+      document.getElementById('room-presenter-label').textContent = `${sc.name || 'Someone'} is presenting`;
+      if (sc.uid === RTC.me) return;
+      const s = (RTC.extra[sc.uid] || {})[sc.streamId];
+      if (!s) return;
+      if (vid.srcObject !== s) { vid.srcObject = s; vid.play().catch(() => {}); }
+      vid.classList.remove('hidden-view'); cv.classList.add('hidden-view'); sp.classList.remove('hidden-view');
+    }
+
+    async function ensureLocalMediaStream(needVideo) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Camera/Mic unavailable.");
+      if (localMediaStream) {
+        if (needVideo && localMediaStream.getVideoTracks().length === 0) {
+          const vs = await navigator.mediaDevices.getUserMedia({ video: true });
+          vs.getVideoTracks().forEach(t => localMediaStream.addTrack(t));
+        }
+        rtcSyncLocal();
+        return localMediaStream;
+      }
+      localMediaStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: needVideo });
+      rtcSyncLocal();
+      return localMediaStream;
+    }
+
+    async function toggleMeetingMic(forceState = null) {
+      try {
+        const next = forceState !== null ? forceState : !isMicOn;
+        if (next) {
+          const st = await ensureLocalMediaStream(false);
+          st.getAudioTracks().forEach(t => t.enabled = true);
+        } else if (localMediaStream) {
+          localMediaStream.getAudioTracks().forEach(t => t.enabled = false);
+        }
+        isMicOn = next;
+        const btn = document.getElementById('btn-meet-mic');
+        const pill = document.getElementById('room-local-mic-pill');
+        if (btn) {
+          btn.className = isMicOn ? "w-11 h-11 rounded-full bg-blue-600 hover:bg-blue-500 flex items-center justify-center transition" : "w-11 h-11 rounded-full bg-rose-600 hover:bg-rose-500 flex items-center justify-center transition";
+          btn.innerHTML = `<i data-lucide="${isMicOn ? 'mic' : 'mic-off'}" class="w-5 h-5 text-white"></i>`;
+          if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+        if (pill) {
+          pill.textContent = isMicOn ? "🎤 On" : "🔇 Muted";
+          pill.className = `absolute bottom-2.5 right-3 text-[11px] font-bold ${isMicOn ? 'text-emerald-400' : 'text-rose-400'}`;
+        }
+        if (activeMeetingId && auth.currentUser) {
+          db.ref(`meetings/${activeMeetingId}/participants/${auth.currentUser.uid}`).update({ micOn: isMicOn, forceMuted: null });
+        }
+      } catch (_) {
+        showToast("Allow microphone permission in browser/app settings.");
+      }
+    }
+
+    async function toggleMeetingCam() {
+      try {
+        isCamOn = !isCamOn;
+        if (isCamOn) {
+          const st = await ensureLocalMediaStream(true);
+          st.getVideoTracks().forEach(t => t.enabled = true);
+        } else if (localMediaStream) {
+          localMediaStream.getVideoTracks().forEach(t => t.enabled = false);
+        }
+        const btn = document.getElementById('btn-meet-cam');
+        if (btn) {
+          btn.className = isCamOn ? "w-11 h-11 rounded-full bg-blue-600 hover:bg-blue-500 flex items-center justify-center transition" : "w-11 h-11 rounded-full bg-rose-600 hover:bg-rose-500 flex items-center justify-center transition";
+          btn.innerHTML = `<i data-lucide="${isCamOn ? 'video' : 'video-off'}" class="w-5 h-5 text-white"></i>`;
+          if (typeof lucide !== 'undefined') lucide.createIcons();
+        }
+        syncRoomLocalVideoPreview();
+        if (activeMeetingId && auth.currentUser) {
+          db.ref(`meetings/${activeMeetingId}/participants/${auth.currentUser.uid}`).update({ camOn: isCamOn });
+        }
+      } catch (_) {
+        isCamOn = false;
+        showToast("Allow camera permission in browser/app settings.");
+      }
+    }
+
+    function syncRoomLocalVideoPreview() {
+      const vid = document.getElementById('room-local-video');
+      const cv = document.getElementById('room-local-vbg-canvas');
+      const av = document.getElementById('room-local-avatar-fallback');
+      if (!isCamOn || !localMediaStream) {
+        vid.classList.add('hidden-view'); cv.classList.add('hidden-view'); av.classList.remove('hidden-view');
+        return;
+      }
+      av.classList.add('hidden-view');
+      if (currentVbgMode === 'none') {
+        vid.srcObject = localMediaStream;
+        vid.classList.remove('hidden-view'); cv.classList.add('hidden-view');
+      } else {
+        vid.classList.add('hidden-view'); cv.classList.remove('hidden-view');
+        startVbgCanvasLoop(vid, cv);
+      }
+    }
+
+    let boardColor = '#1d4ed8';
+    function setBoardColor(c) { boardColor = c; }
+    function clearMobileBoard() {
+      const cv = document.getElementById('room-mobile-board-canvas');
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    }
+    function drawImageOnMobileBoard(e) {
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          const cv = document.getElementById('room-mobile-board-canvas');
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+          const k = Math.min(cv.width / im.width, cv.height / im.height);
+          ctx.drawImage(im, (cv.width - im.width * k) / 2, (cv.height - im.height * k) / 2, im.width * k, im.height * k);
+        };
+        im.src = r.result;
+      };
+      r.readAsDataURL(f);
+    }
+
+    function startMobileBoardStream() {
+      const cv = document.getElementById('room-mobile-board-canvas');
+      const ctx = cv.getContext('2d');
+      cv.style.touchAction = 'none';
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.fillStyle = "#1d4ed8"; ctx.font = "bold 36px Inter, sans-serif";
+      ctx.fillText("SJS 500 MEET — Mobile Presentation Board", 48, 70);
+      ctx.fillStyle = "#475569"; ctx.font = "20px Inter, sans-serif";
+      ctx.fillText("Draw live or tap 'Present Image' below. For full phone screen share, use the SJS 500 MEET App.", 48, 110);
+
+      let drawing = false;
+      const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+      cv.onpointerdown = e => { drawing = true; cv.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); e.preventDefault(); };
+      cv.onpointermove = e => { if (!drawing) return; ctx.strokeStyle = boardColor; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.lineTo(...pos(e)); ctx.stroke(); e.preventDefault(); };
+      cv.onpointerup = cv.onpointercancel = () => { drawing = false; };
+      return cv.captureStream(15);
+    }
+
+    async function toggleMeetingScreenShare() {
+      if (isScreenSharing) return stopMeetingShare();
+      if (!activeMeetingId) return;
+      let stream = null, isBoard = false;
+
+      if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: true });
+        } catch (err) {
+          if (err && err.name === 'NotAllowedError') return showToast("Screen share cancelled.");
+        }
+      }
+
+      if (!stream) {
+        stream = startMobileBoardStream();
+        isBoard = true;
+        showToast("Mobile browser blocks raw screen capture — Live Presentation Board started!");
+      }
+
+      screenShareStream = stream;
+      isScreenSharing = true;
+      const sp = document.getElementById('room-screen-spotlight');
+      const vid = document.getElementById('room-screen-video');
+      const cv = document.getElementById('room-mobile-board-canvas');
+      const tb = document.getElementById('mobile-board-toolbar');
+
+      if (isBoard) {
+        vid.classList.add('hidden-view'); cv.classList.remove('hidden-view'); tb.classList.remove('hidden-view');
+      } else {
+        vid.srcObject = stream; vid.classList.remove('hidden-view'); cv.classList.add('hidden-view'); tb.classList.add('hidden-view');
+      }
+      sp.classList.remove('hidden-view');
+      document.getElementById('lbl-meet-share').textContent = "Stop Sharing";
+
+      Object.keys(RTC.pcs).forEach(p => stream.getTracks().forEach(t => RTC.senders[p].push(RTC.pcs[p].addTrack(t, stream))));
+      const me = (activeMeetingData.participants || {})[RTC.me] || {};
+      const scRef = db.ref(`meetings/${activeMeetingId}/screen`);
+      await scRef.set({ uid: RTC.me, name: me.name || 'Presenter', streamId: stream.id, board: isBoard });
+      try { scRef.onDisconnect().remove(); } catch (_) {}
+      const vt = stream.getVideoTracks()[0];
+      if (vt) vt.onended = () => { if (isScreenSharing) stopMeetingShare(); };
+    }
+
+    async function stopMeetingShare() {
+      Object.keys(RTC.senders).forEach(p => {
+        (RTC.senders[p] || []).forEach(s => { try { RTC.pcs[p] && RTC.pcs[p].removeTrack(s); } catch (_) {} });
+        RTC.senders[p] = [];
+      });
+      if (screenShareStream) screenShareStream.getTracks().forEach(t => t.stop());
+      screenShareStream = null; isScreenSharing = false;
+      document.getElementById('room-screen-spotlight').classList.add('hidden-view');
+      document.getElementById('mobile-board-toolbar').classList.add('hidden-view');
+      document.getElementById('lbl-meet-share').textContent = "Share Screen";
+      if (activeMeetingId) { try { await db.ref(`meetings/${activeMeetingId}/screen`).remove(); } catch (_) {} }
+    }
+
+    function toggleRoomDrawer(open, tab = 'participants') {
+      const d = document.getElementById('room-side-drawer');
+      d.classList.toggle('hidden-view', !open);
+      if (open) switchRoomDrawerTab(tab);
+    }
+
+    function switchRoomDrawerTab(tab) {
+      ['participants', 'chat', 'polls', 'effects'].forEach(t => {
+        document.getElementById(`rpanel-${t}`).classList.toggle('hidden-view', t !== tab);
+        document.getElementById(`rtab-${t}`).className = t === tab
+          ? "px-2.5 py-1 rounded-full bg-blue-600 text-white text-[11px] font-bold"
+          : "px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold";
+      });
+    }
+
+    function toggleLayoutMode() {
+      isGalleryLayout = !isGalleryLayout;
+      document.getElementById('btn-layout-mode').querySelector('span').textContent = isGalleryLayout ? "Speaker" : "Gallery";
+      document.getElementById('room-video-grid').className = isGalleryLayout
+        ? "flex-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3"
+        : "flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3";
+    }
+
+    async function sendRoomChatMessage() {
+      const inp = document.getElementById('room-chat-input');
+      const txt = inp.value.trim();
+      if (!txt || !activeMeetingId) return;
+      inp.value = "";
+      const me = (activeMeetingData.participants || {})[auth.currentUser.uid] || {};
+      await db.ref(`meetings/${activeMeetingId}/chat`).push().set({
+        sender: me.name || "Member",
+        text: txt,
+        ts: Date.now()
+      });
+    }
+
+    async function createMeetingPoll() {
+      if (!activeMeetingId) return;
+      const q = document.getElementById('poll-q-input').value.trim();
+      const opts = document.getElementById('poll-opts-input').value.split(',').map(s => s.trim()).filter(Boolean);
+      if (!q || opts.length < 2) return showToast("Enter a question and at least 2 options.");
+      document.getElementById('poll-q-input').value = "";
+      document.getElementById('poll-opts-input').value = "";
+      await db.ref(`meetings/${activeMeetingId}/polls`).push().set({ question: q, options: opts, createdAt: Date.now() });
+      showToast("Poll launched!");
+    }
+
+    async function voteMeetingPoll(pollId, optIdx) {
+      if (!activeMeetingId || !auth.currentUser) return;
+      await db.ref(`meetings/${activeMeetingId}/polls/${pollId}/votes/${auth.currentUser.uid}`).set(optIdx);
+    }
+
+    async function toggleRaiseHand() {
+      if (!activeMeetingId || !auth.currentUser) return;
+      const el = document.getElementById('room-local-hand');
+      const raised = el.classList.contains('hidden-view');
+      el.classList.toggle('hidden-view', !raised);
+      await db.ref(`meetings/${activeMeetingId}/participants/${auth.currentUser.uid}`).update({ handRaised: raised });
+    }
+
+    async function sendReaction(emoji) {
+      spawnFloatingEmoji(emoji);
+      if (activeMeetingId) {
+        db.ref(`meetings/${activeMeetingId}/reactions`).push().set({ emoji, ts: Date.now() });
+      }
+    }
+
+    function spawnFloatingEmoji(emoji) {
+      const layer = document.getElementById('emoji-stage-layer');
+      const el = document.createElement('div');
+      el.className = 'emoji-float';
+      el.textContent = emoji;
+      el.style.left = (20 + Math.random() * 60) + '%';
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 2400);
+    }
+
+    function openInviteModal() {
+      if (!activeMeetingId) return;
+      const link = `${PUBLIC_APP_URL}${PUBLIC_APP_URL.includes('?') ? '&' : '?'}meet=${activeMeetingId}`;
+      document.getElementById('invite-code-text').textContent = activeMeetingId;
+      document.getElementById('invite-qr-img').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(link)}`;
+      openModal('modal-invite');
+    }
+
+    function copyMeetingShareLink() {
+      const link = `${PUBLIC_APP_URL}${PUBLIC_APP_URL.includes('?') ? '&' : '?'}meet=${activeMeetingId}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(() => showToast("Meeting Link copied!"));
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+        showToast("Meeting Link copied!");
+      }
+    }
+
+    function endMeetingForAll() {
+      if (!activeMeetingId || !isAdminUser()) return showToast("Only Admin can end any meeting for all.");
+      showConfirmModal("End Meeting for All", "This will immediately end the meeting for everyone.", async () => {
+        if (RTC.rec) await stopCompositeRecording();
+        await db.ref(`meetings/${activeMeetingId}`).update({ status: 'ended', isRecording: false });
+        cleanupAndExitMeeting();
+      });
+    }
+
+    async function leaveMeetingRoom() {
+      if (RTC.rec) {
+        if (activeMeetingId && auth.currentUser && activeMeetingData && activeMeetingData.recordingStartedByUid === auth.currentUser.uid) {
+          db.ref(`meetings/${activeMeetingId}`).update({
+            isRecording: false,
+            recordingStartedByUid: null,
+            recordingStartedByName: null
+          }).catch(() => {});
+        }
+        await stopCompositeRecording();
+      }
+      if (activeMeetingId && auth.currentUser) {
+        db.ref(`meetings/${activeMeetingId}/participants/${auth.currentUser.uid}`).remove();
+      }
+      await cleanupAndExitMeeting();
+    }
+
+    function stopAllLocalMedia() {
+      if (vbgLoopId) cancelAnimationFrame(vbgLoopId);
+      if (localMediaStream) localMediaStream.getTracks().forEach(t => t.stop());
+      if (screenShareStream) screenShareStream.getTracks().forEach(t => t.stop());
+      localMediaStream = null; screenShareStream = null; isMicOn = false; isCamOn = false; isScreenSharing = false;
+    }
+
+    let isExitingMeeting = false;
+    async function cleanupAndExitMeeting() {
+      if (isExitingMeeting) return;
+      isExitingMeeting = true;
+      try {
+        if (RTC.rec) await stopCompositeRecording();
+        clearMeetSession();
+        try { rtcStop(true); } catch (_) {}
+        (RTC.offRoom || []).forEach(f => { try { f(); } catch (_) {} });
+        RTC.offRoom = [];
+        if (activeMeetingId) db.ref(`meetings/${activeMeetingId}`).off();
+        stopAllLocalMedia();
+        activeMeetingId = null; activeMeetingData = null;
+        showView(currentUser && !currentUser.isAnonymous ? 'view-dashboard' : 'view-landing');
+      } finally {
+        isExitingMeeting = false;
+      }
+    }
+
+    window.addEventListener('pagehide', () => {
+      if (RTC.rec && RTC.rec.rec && RTC.rec.rec.state !== 'inactive') {
+        try { RTC.rec.rec.requestData(); } catch (_) {}
+        try { RTC.rec.rec.stop(); } catch (_) {}
+      }
+    });
+
+    function openAdminConsole() {
+      if (!isAdminUser()) return showToast("Admin only.");
+      openModal('modal-admin-console');
+      acShow('analytics');
+    }
+
+    async function acShow(tab) {
+      ['analytics', 'members', 'meetings'].forEach(t => {
+        document.getElementById(`ac-tab-${t}`).className = t === tab
+          ? "px-3.5 py-1.5 rounded-full text-xs font-bold bg-blue-600 text-white"
+          : "px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-slate-700";
+      });
+
+      const body = document.getElementById('ac-body');
+      body.innerHTML = `<p class="text-slate-400">Loading...</p>`;
+
+      if (tab === 'analytics') {
+        const [uSnap, mSnap, rSnap, lSnap] = await Promise.all([
+          db.ref('users').once('value'),
+          db.ref('meetings').once('value'),
+          db.ref('recordings').once('value'),
+          db.ref('login_logs').limitToLast(500).once('value')
+        ]);
+
+        const users = []; uSnap.forEach(c => { const p = (c.val() || {}).profile; if (p) users.push(p); });
+        const meetings = Object.values(mSnap.val() || {});
+        const liveMeetings = meetings.filter(m => m && m.status === 'live');
+        const logs = Object.values(lSnap.val() || {});
+        const webLogins = logs.filter(l => l.platform === 'web').length;
+        const appLogins = logs.filter(l => l.platform && l.platform !== 'web').length;
+
+        body.innerHTML = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <div class="text-[10px] font-bold text-slate-400 uppercase">Total Members</div>
+              <div class="text-2xl font-extrabold text-slate-900 mt-1">${users.length}</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-blue-50 border border-blue-200">
+              <div class="text-[10px] font-bold text-blue-600 uppercase">Web Logins</div>
+              <div class="text-2xl font-extrabold text-blue-700 mt-1">${webLogins}</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200">
+              <div class="text-[10px] font-bold text-indigo-600 uppercase">App Logins</div>
+              <div class="text-2xl font-extrabold text-indigo-700 mt-1">${appLogins}</div>
+            </div>
+            <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200">
+              <div class="text-[10px] font-bold text-emerald-600 uppercase">Live Meetings</div>
+              <div class="text-2xl font-extrabold text-emerald-700 mt-1">${liveMeetings.length}</div>
+            </div>
+          </div>
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <div class="font-extrabold text-slate-800">Platform Breakdown</div>
+            <div class="text-slate-600">Total Meetings Created: <strong>${meetings.length}</strong> • Cloud Recordings: <strong>${Object.keys(rSnap.val() || {}).length}</strong></div>
+          </div>`;
+      } else if (tab === 'members') {
+        const snap = await db.ref('users').once('value');
+        const rows = [];
+        snap.forEach(c => { const p = (c.val() || {}).profile; if (p) rows.push(Object.assign({ uid: c.key }, p)); });
+        rows.sort((a, b) => (b.lastLogin || 0) - (a.lastLogin || 0));
+
+        body.innerHTML = `
+          <div class="p-3 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 text-[11px] leading-relaxed">
+            <strong>Security Note:</strong> Firebase Auth encrypts user passwords with one-way hashing (neither Google nor the app stores plaintext passwords). As Admin, you can view each member's login method &amp; platform, send them a password reset email, or allow/disable their password reset permission.
+          </div>
+          <div class="space-y-2">` + rows.map(u => {
+            const isEmailPass = u.authProvider === 'Email/Password';
+            const resetAllowed = u.canResetPassword !== false;
+            return `
+              <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-bold text-slate-900 truncate">${escHtml(u.name)} <span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px]">${escHtml(u.platform || 'web')}</span></div>
+                  <div class="text-[11px] text-slate-500 truncate">${escHtml(u.email)} • <strong>${escHtml(u.authProvider || 'Email')}</strong></div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  ${isEmailPass ? `
+                    <button onclick="adminSendResetEmail('${escHtml(u.email)}')" class="px-3 py-1.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">Send Reset Link</button>
+                    <button onclick="adminToggleResetPerm('${escHtml(u.uid)}', ${!resetAllowed})" class="px-3 py-1.5 rounded-full ${resetAllowed ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'} text-[10px] font-bold">
+                      ${resetAllowed ? 'Reset: Allowed' : 'Reset: Blocked'}
+                    </button>
+                  ` : `<span class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-500">Google Account</span>`}
+                </div>
+              </div>`;
+          }).join('') + `</div>`;
+      } else {
+        const snap = await db.ref('meetings').once('value');
+        const rows = Object.entries(snap.val() || {}).map(([id, v]) => Object.assign({ id }, v)).filter(Boolean).reverse();
+        body.innerHTML = rows.map(m => `
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="font-bold text-slate-900">${escHtml(m.title)} <span class="text-[10px] text-slate-400">ID: ${escHtml(m.id)}</span></div>
+              <div class="text-[11px] text-slate-500">Status: <strong>${escHtml(m.status)}</strong> • ${Object.keys(m.participants || {}).length} in room • ${Object.keys(m.waiting || {}).length} waiting</div>
+            </div>
+            <div class="flex gap-1.5">
+              ${m.status !== 'ended' ? `
+                <button onclick="closeModal('modal-admin-console'); enterMeetingRoomNow('${escHtml(m.id)}', currentUser.displayName || 'Admin')" class="px-3 py-1.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">Admit Self</button>
+                <button onclick="adminEndSpecificMeeting('${escHtml(m.id)}')" class="px-3 py-1.5 rounded-full bg-rose-600 text-white text-[10px] font-bold">End</button>
+              ` : `<span class="text-[10px] font-bold text-slate-400 px-2">Ended</span>`}
+            </div>
+          </div>`).join('') || `<p class="text-slate-400">No meetings found.</p>`;
+      }
+    }
+
+    async function adminSendResetEmail(email) {
+      try {
+        await auth.sendPasswordResetEmail(email);
+        showToast("Password reset email sent to " + email);
+      } catch (e) {
+        showToast("Error: " + e.message);
+      }
+    }
+
+    async function adminToggleResetPerm(uid, allow) {
+      await db.ref(`users/${uid}/profile`).update({ canResetPassword: allow });
+      showToast(allow ? "Password reset allowed for user." : "Password reset blocked for user.");
+      acShow('members');
+    }
+
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  </script>
+</body>
+</html>
