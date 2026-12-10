@@ -1,4 +1,4 @@
-name: Build SJS 500 MEET Android APK
+name: Build SJS 500 MEET AND QUIZ Android APK
 
 on:
   workflow_dispatch:
